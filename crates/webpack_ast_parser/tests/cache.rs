@@ -762,3 +762,106 @@ mod references {
 		}
 	}
 }
+
+mod review_regressions {
+	use std::{sync::mpsc, thread, time::Duration};
+
+	use super::*;
+
+	/// `e.exports = class A {...}` flattens to the `[Default]` export name,
+	/// which is the whole module and has no member access to report
+	#[cache_test(sub_dir = "cjs_default_refs")]
+	async fn references_to_cjs_default_export(b: &Bundle) {
+		let parser = b.parse(900301);
+		let locs = b.dbg_gen_refs(&parser, 4, 22).await;
+		assert_debug_snapshot!(locs, @"
+		Ok(
+		    [],
+		)
+		");
+	}
+
+	/// `static foo` in `e.exports = class A {...}` is `[Default, foo]`
+	#[cache_test(sub_dir = "cjs_default_refs")]
+	async fn references_to_member_of_cjs_default_export(b: &Bundle) {
+		let parser = b.parse(900301);
+		let locs = b.dbg_gen_refs(&parser, 5, 15).await;
+		assert_debug_snapshot!(locs, @r#"
+		Ok(
+		    [
+		        ReferenceDumper {
+		            id: ModuleId(
+		                900302,
+		            ),
+		            range: "[5:6->5:9) foo",
+		        },
+		        ReferenceDumper {
+		            id: ModuleId(
+		                900303,
+		            ),
+		            range: "[4:14->4:17) foo",
+		        },
+		    ],
+		)
+		"#);
+	}
+
+	/// `n(A).foo.bar` where A exports `foo: () => i.baz` should resolve to
+	/// `baz.bar` in B, not just `baz`
+	#[cache_test(sub_dir = "nested_re_export")]
+	async fn definition_keeps_access_path_after_re_export(b: &Bundle) {
+		let parser = b.parse(900503);
+		let defs = b
+			.dbg_defs(&parser, 5, 10)
+			.await
+			.unwrap();
+		assert_debug_snapshot!(defs, @r#"
+		[
+		    DefinitionDumper {
+		        id: ModuleId(
+		            900502,
+		        ),
+		        range: "[8:13->8:14) 1",
+		    },
+		]
+		"#);
+	}
+
+	/// control for [`definition_keeps_access_path_after_re_export`]:
+	/// `n(B).baz.bar` without the re-export
+	#[cache_test(sub_dir = "nested_re_export")]
+	async fn definition_of_nested_export_without_re_export(b: &Bundle) {
+		let parser = b.parse(900504);
+		let defs = b
+			.dbg_defs(&parser, 5, 10)
+			.await
+			.unwrap();
+		assert_debug_snapshot!(defs, @r#"
+		[
+		    DefinitionDumper {
+		        id: ModuleId(
+		            900502,
+		        ),
+		        range: "[8:13->8:14) 1",
+		    },
+		]
+		"#);
+	}
+
+	/// A does `e.exports = n(B)` and B does `e.exports = n(A)`
+	#[cache_test(sub_dir = "re_export_cycle")]
+	fn definition_terminates_on_re_export_cycle(b: &'static Bundle) {
+		let parser = b.parse(900403);
+		let (tx, rx) = mpsc::channel();
+		// the loop never yields, so a tokio timeout would never fire
+		thread::spawn(move || {
+			let rt = tokio::runtime::Builder::new_current_thread()
+				.build()
+				.unwrap();
+			let res = rt.block_on(b.dbg_defs(&parser, 5, 6));
+			_ = tx.send(format!("{res:?}"));
+		});
+		rx.recv_timeout(Duration::from_secs(5))
+			.expect("resolving the definition hung");
+	}
+}

@@ -103,6 +103,10 @@ pub struct ReExport<'ast> {
 	pub import_source_id: ModuleId,
 	/// TODO: doc
 	pub export_names: Vec<MemberExprAccessKind<'ast>>,
+	/// How many of the looked up export names lead to the re-export.
+	///
+	/// The rest are accesses on the re-exported value.
+	pub consumed: usize,
 }
 
 /// A definition resolved from a position.

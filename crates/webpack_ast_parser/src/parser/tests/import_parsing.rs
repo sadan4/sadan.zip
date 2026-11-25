@@ -143,3 +143,28 @@ fn saved_direct_call() {
 	]
 	"#);
 }
+
+/// `e.exports = class {...}` in module 123 makes `[Default]` the export name
+/// for the whole module
+#[test]
+fn cjs_default_export_does_not_panic() {
+	let p = parse!("test_data/wp/review/cjsDefaultImport.js");
+	_ = p.get_uses_of_import(ModuleId(123), &[ExportMapKey::Default]);
+}
+
+/// `t.default = n.n(r);` has no enclosing variable declarator
+#[test]
+fn wreq_n_outside_declarator_does_not_panic() {
+	let p = parse!("test_data/wp/review/wreqNNoDeclarator.js");
+	let uses = p.dbg_uses_of_import(ModuleId(123), &[k("foo")]);
+	assert_debug_snapshot!(uses, @"[]");
+}
+
+/// `var cb = () => n.n(r)().x;` is not a `wreq.n` alias, so `cb().foo` is not
+/// a use of `foo`
+#[test]
+fn wreq_n_nested_in_unrelated_declarator() {
+	let p = parse!("test_data/wp/review/wreqNNestedDeclarator.js");
+	let uses = p.dbg_uses_of_import(ModuleId(123), &[k("foo")]);
+	assert_debug_snapshot!(uses, @"[]");
+}

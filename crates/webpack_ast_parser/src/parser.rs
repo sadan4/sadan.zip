@@ -845,17 +845,11 @@ impl<'ast> WebpackAstParser<'ast> {
 			export_name,
 		} in importers
 		{
-			match parser
-				.parser()
-				.collect_own_intl_modules(imported_id, &export_name)
-			{
-				Ok(m) => ret.extend(m),
-				Err(e) => {
-					parser
-						.parser()
-						.warn_diag("Failed to collect own intl modules", e);
-				}
-			}
+			ret.extend(
+				parser
+					.parser()
+					.collect_own_intl_modules(imported_id, &export_name),
+			);
 		}
 		Ok(Some(ret))
 	}
@@ -971,133 +965,147 @@ impl<'ast> WebpackAstParser<'ast> {
 		};
 		lit.as_utf8()
 	}
+	/// Collect the english intl module of every `createLoader` use, skipping
+	/// (and logging) any use that doesn't match the expected shape
 	fn collect_own_intl_modules(
 		&self,
 		from_id: ModuleId,
 		export_names: &[ExportMapKey],
-	) -> PResult<Vec<ModuleId>> {
-		const WANT_LANG: &str = "en-US";
-		let mut ret = Vec::new();
-		let uses = self.get_raw_uses_of_import(from_id, export_names);
+	) -> Vec<ModuleId> {
 		// we should never be here if we don't have wreq
 		let wreq = self.wreq().unwrap();
-		for u in uses {
-			let ident = u
-				.as_identifier_reference()
-				.ok_or_else(|| {
-					err(
-						&u,
-						"Expected an identifier reference for createLoader uses",
-					)
-				})?;
-			let call = self
-				.p_if(ident.node_id(), AstKind::as_call_expression)
-				.ok_or_else(|| {
-					err(
-						ident,
-						"Expected parent to be a call expression for createLoader use",
-					)
-				})?;
-			let [
-				Argument::ObjectExpression(loader_obj),
-				Argument::StringLiteral(fallback_lang),
-			] = call.arguments.as_slice()
-			else {
-				return Err(err(
-					&args_span(call),
-					"invalid args for createLoader call, expected 2 args",
-				));
-			};
-			if fallback_lang.value != WANT_LANG {
-				return Err(err(
-					&**fallback_lang,
-					format!(
-						"invalid fallback lang for createLoader call, expected {WANT_LANG}"
-					),
-				));
-			}
-
-			let Some(ObjectProperty {
-				value: Expression::ArrowFunctionExpression(loader),
-				..
-			}) = loader_obj.get_property(WANT_LANG)
-			else {
-				return Err(err(
-					&**loader_obj,
-					format!("Loader object missing property for {WANT_LANG}"),
-				));
-			};
-			let ArrowFunctionBody::CallExpression(then_call) = &loader.body
-			else {
-				return Err(err(
-					&loader.body,
-					"Loader body is not a call expression",
-				));
-			};
-			if !then_call
-				.callee
-				.as_static_member_expression()
-				.is_some_and(|sme| sme.property.name == "then")
-			{
-				return Err(err(
-					&then_call.callee,
-					"Loader body is not a call to .then()",
-				));
-			}
-			let [Argument::CallExpression(n_bind)] =
-				then_call.arguments.as_slice()
-			else {
-				return Err(err(
-					&args_span(then_call),
-					"Loader body .then() call does not have a single argument",
-				));
-			};
-
-			let Some(n_bind_callee) = n_bind
-				.callee
-				.as_static_member_expression()
-			else {
-				return Err(err(
-					&n_bind.callee,
-					"Loader body .then() call argument is not a call to .bind()",
-				));
-			};
-			if n_bind_callee.property.name != "bind"
-				|| !n_bind_callee
-					.object
-					.as_identifier()
-					.is_some_and(|id| self.cmp_sym(id, &wreq))
-			{
-				return Err(err(
-					n_bind_callee,
-					"Loader body .then() call argument is not a call to wreq.bind()",
-				));
-			}
-
-			let [
-				Argument::Identifier(wreq_use),
-				Argument::NumericLiteral(id_lit),
-			] = n_bind.arguments.as_slice()
-			else {
-				return Err(err(
-					&args_span(n_bind),
-					"Loader body .then() call argument is not a call to wreq.bind() with 2 args",
-				));
-			};
-
-			if !self.cmp_sym(&**wreq_use, &wreq) {
-				return Err(err(&**wreq_use, "expected this to be wreq"));
-			}
-
-			let Some(id) = id_lit.as_u32().map(ModuleId) else {
-				return Err(err(
-					&**id_lit,
-					"expected this to be a u32 module id",
-				));
-			};
-			ret.push(id);
+		self.get_raw_uses_of_import(from_id, export_names)
+			.into_iter()
+			.filter_map(|u| match self.intl_module_of_loader_use(u, wreq) {
+				Ok(id) => Some(id),
+				Err(e) => {
+					self.warn_diag(
+						"Failed to collect intl module of createLoader use",
+						e,
+					);
+					None
+				}
+			})
+			.collect()
+	}
+	/// `createLoader({"en-US": () => wreq.e(..).then(wreq.bind(wreq, id))}, "en-US")`
+	///
+	/// returns `id`
+	fn intl_module_of_loader_use(
+		&self,
+		u: AstKind<'ast>,
+		wreq: SymbolId,
+	) -> PResult<ModuleId> {
+		const WANT_LANG: &str = "en-US";
+		let ident = u
+			.as_identifier_reference()
+			.ok_or_else(|| {
+				err(
+					&u,
+					"Expected an identifier reference for createLoader uses",
+				)
+			})?;
+		let call = self
+			.p_if(ident.node_id(), AstKind::as_call_expression)
+			.ok_or_else(|| {
+				err(
+					ident,
+					"Expected parent to be a call expression for createLoader use",
+				)
+			})?;
+		let [
+			Argument::ObjectExpression(loader_obj),
+			Argument::StringLiteral(fallback_lang),
+		] = call.arguments.as_slice()
+		else {
+			return Err(err(
+				&args_span(call),
+				"invalid args for createLoader call, expected 2 args",
+			));
+		};
+		if fallback_lang.value != WANT_LANG {
+			return Err(err(
+				&**fallback_lang,
+				format!(
+					"invalid fallback lang for createLoader call, expected {WANT_LANG}"
+				),
+			));
 		}
-		Ok(ret)
+
+		let Some(ObjectProperty {
+			value: Expression::ArrowFunctionExpression(loader),
+			..
+		}) = loader_obj.get_property(WANT_LANG)
+		else {
+			return Err(err(
+				&**loader_obj,
+				format!("Loader object missing property for {WANT_LANG}"),
+			));
+		};
+		let ArrowFunctionBody::CallExpression(then_call) = &loader.body else {
+			return Err(err(
+				&loader.body,
+				"Loader body is not a call expression",
+			));
+		};
+		if !then_call
+			.callee
+			.as_static_member_expression()
+			.is_some_and(|sme| sme.property.name == "then")
+		{
+			return Err(err(
+				&then_call.callee,
+				"Loader body is not a call to .then()",
+			));
+		}
+		let [Argument::CallExpression(n_bind)] = then_call.arguments.as_slice()
+		else {
+			return Err(err(
+				&args_span(then_call),
+				"Loader body .then() call does not have a single argument",
+			));
+		};
+
+		let Some(n_bind_callee) = n_bind
+			.callee
+			.as_static_member_expression()
+		else {
+			return Err(err(
+				&n_bind.callee,
+				"Loader body .then() call argument is not a call to .bind()",
+			));
+		};
+		if n_bind_callee.property.name != "bind"
+			|| !n_bind_callee
+				.object
+				.as_identifier()
+				.is_some_and(|id| self.cmp_sym(id, &wreq))
+		{
+			return Err(err(
+				n_bind_callee,
+				"Loader body .then() call argument is not a call to wreq.bind()",
+			));
+		}
+
+		let [
+			Argument::Identifier(wreq_use),
+			Argument::NumericLiteral(id_lit),
+		] = n_bind.arguments.as_slice()
+		else {
+			return Err(err(
+				&args_span(n_bind),
+				"Loader body .then() call argument is not a call to wreq.bind() with 2 args",
+			));
+		};
+
+		if !self.cmp_sym(&**wreq_use, &wreq) {
+			return Err(err(&**wreq_use, "expected this to be wreq"));
+		}
+
+		let Some(id) = id_lit.as_u32().map(ModuleId) else {
+			return Err(err(&**id_lit, "expected this to be a u32 module id"));
+		};
+		Ok(id)
 	}
 	fn get_arc_source(&self) -> Arc<str> {
 		self.arc_source
@@ -1348,8 +1356,10 @@ impl<'ast> WebpackAstParser<'ast> {
 					let (outermost_matching_node, (_matched, remaining)) =
 						self.match_remaining_access_chain(access, export_names);
 					if remaining.is_empty() {
-						let n = outermost_matching_node.unwrap();
-						uses.push(n.property.into_ast_kind());
+						// `None` when `export_names` is only `module.exports`
+						if let Some(n) = outermost_matching_node {
+							uses.push(n.property.into_ast_kind());
+						}
 					} else {
 						// todo (i = wreq(m_id).foo).bar
 						let _: Option<()> = try {
@@ -1583,8 +1593,15 @@ impl<'ast> WebpackAstParser<'ast> {
 		let sync = self
 			.refs(wreq)
 			.filter_map(|usage| {
-				let p_call =
-					self.find_parent(usage, AstKind::as_call_expression)?;
+				let p_call = self.p(usage).as_call_expression()?;
+				// `wreq(id)`, not `wreq.e(id)` or `foo(wreq)`
+				if p_call
+					.callee
+					.as_identifier()
+					.is_none_or(|callee| callee.node_id() != usage)
+				{
+					return None;
+				}
 				let args = &p_call.arguments;
 				if args.len() != 1 {
 					return None;
@@ -1907,8 +1924,9 @@ impl<'ast> WebpackAstParser<'ast> {
 		if !self.cmp_sym(callee.object.as_identifier()?, &wreq) {
 			return None;
 		}
-		self.find_parent(callee.node_id(), AstKind::as_variable_declarator)
-			.unwrap()
+		// only `bar = wreq.n(foo)`, not `t.default = wreq.n(foo)` or
+		// `bar = () => wreq.n(foo)().x`
+		self.p_if(call.node_id(), AstKind::as_variable_declarator)?
 			.id
 			.as_binding_identifier()
 			.map(BindingIdentifier::symbol_id)
@@ -2043,44 +2061,68 @@ impl<'ast> WebpackAstParser<'ast> {
 		let (_, chain) = flatten_property_access_expression(outer);
 
 		let mut cur = None;
+		let mut chain = chain.into_iter();
 		let matched = export_names
 			.iter()
-			.zip(chain)
-			.take_while(|(export_name, chain_part)| {
-				let Ok(chain_part) = chain_part.try_unwrap_static() else {
+			.take_while(|export_name| {
+				let ExportMapKey::Named(name) = export_name else {
+					// `module.exports` itself, so it doesn't consume an access
+					return true;
+				};
+				let Some(Ok(chain_part)) = chain
+					.next()
+					.map(|c| c.try_unwrap_static())
+				else {
 					return false;
 				};
-				match export_name {
-					ExportMapKey::Named(name) => {
-						let ret = chain_part.name == name.as_str();
-						if ret {
-							// the unwrap should never panic because we ensure
-							// chain_part is MemberExprAccessKind::Static above
-							cur = Some(
-								self.p_if(
-									chain_part.node_id(),
-									AstKind::as_static_member_expression,
-								)
-								.unwrap(),
-							);
-						}
-						ret
-					}
-					ExportMapKey::Default => {
-						panic!("TODO: handle default export")
-					}
+				let ret = chain_part.name == name.as_str();
+				if ret {
+					// the unwrap should never panic because we ensure
+					// chain_part is MemberExprAccessKind::Static above
+					cur = Some(
+						self.p_if(
+							chain_part.node_id(),
+							AstKind::as_static_member_expression,
+						)
+						.unwrap(),
+					);
 				}
+				ret
 			})
 			.count();
 		(cur, export_names.split_at(matched))
 	}
 
+	/// If `export_names` is re-exported from another module, returns that
+	/// module and the names to look up in it.
+	///
+	/// The names of a re-export are allocated in our arena, so they cannot
+	/// outlive this borrow of us: map them to owned keys before moving on to
+	/// the next module.
+	fn resolve_re_export(
+		&self,
+		export_names: &[ExportMapKey],
+	) -> Option<(ModuleId, Vec<ExportMapKey>)> {
+		let ReExport {
+			import_source_id,
+			export_names: re_exported,
+			consumed,
+		} = self.does_re_export_from_export(export_names)?;
+		// the spans of the re-export are in our source, not the requester's,
+		// so they have no relevance to it
+		let (mut mapped, _) = Self::map_export_names(&re_exported);
+		// `n(A).foo.bar` where A re-exports `foo` as `i.baz` is `baz.bar` in `i`
+		if mapped.len() == re_exported.len() {
+			mapped.extend_from_slice(&export_names[consumed..]);
+		}
+		Some((import_source_id, mapped))
+	}
 	fn does_re_export_from_export(
 		&self,
 		export_name: &[ExportMapKey],
 	) -> Option<ReExport<'ast>> {
 		let map = self.get_export_map_raw();
-		let exp = get_nested_export_from_map(export_name, map)?;
+		let (exp, consumed) = get_nested_export_from_map(export_name, map)?;
 		let last = exp.last()?;
 		let last = last.as_static_member_expression()?;
 		let (imported, chain) = flatten_property_access_expression(last);
@@ -2094,6 +2136,7 @@ impl<'ast> WebpackAstParser<'ast> {
 		let ret = ReExport {
 			import_source_id: imported_id.id,
 			export_names: chain,
+			consumed,
 		};
 		Some(ret)
 	}
@@ -2155,28 +2198,24 @@ impl<'ast> WebpackAstParser<'ast> {
 			});
 		}
 		let (mut mapped_names, raw_spans) = Self::map_export_names(&names);
+		let mut cur_id = module_id.id;
+		// re-exports can form a cycle, eg `e.exports = n(B)` in A and
+		// `e.exports = n(A)` in B. re-export chains are short, so a vec is fine
+		let mut seen = Vec::new();
 		loop {
+			let step = (cur_id, mapped_names.clone());
+			if seen.contains(&step) {
+				return Err(err(
+					&selected_node,
+					format!("Re-export cycle through module {cur_id}"),
+				));
+			}
+			seen.push(step);
 			// check for an explicit re-export before falling back to checking for a whole module re-export
-			// the names of a re-export are allocated in `cur`'s arena, so they
-			// cannot outlive this borrow of it: map them to owned keys and
-			// spans before moving on to the next module
 			let ret = cur
 				.parser()
-				.does_re_export_from_export(&mapped_names)
-				.map(
-					|ReExport {
-					     import_source_id,
-					     export_names,
-					 }| {
-						(
-							import_source_id,
-							Self::map_export_names(&export_names),
-						)
-					},
-				);
-			// the spans of the re-export are in `cur`'s source, not ours,
-			// so they have no relevance to us
-			let Some((import_source_id, (new_mapped, _))) = ret else {
+				.resolve_re_export(&mapped_names);
+			let Some((import_source_id, new_mapped)) = ret else {
 				let whole_module_export_id = cur
 					.parser()
 					.does_re_export_whole_module();
@@ -2187,6 +2226,7 @@ impl<'ast> WebpackAstParser<'ast> {
 					match maybe_module {
 						Ok(module) => {
 							cur = module;
+							cur_id = whole_module_export_id.id;
 							continue;
 						}
 						Err(e) => {
@@ -2197,6 +2237,7 @@ impl<'ast> WebpackAstParser<'ast> {
 				break;
 			};
 			mapped_names = new_mapped;
+			cur_id = import_source_id;
 			cur = self
 				.try_get_module_parser(SpannedId::unspanned(import_source_id))
 				.await?;
@@ -2550,6 +2591,10 @@ impl<'ast> WebpackAstParser<'ast> {
 			else {
 				continue;
 			};
+			// a read like `exports.default = exports.foo` is not an export of `foo`
+			if export_assignment.left.span() != export_access.span {
+				continue;
+			}
 			let key = &export_access.property;
 			let key_txt = SmolStr::new(&self.source[key.span()]);
 			let mut export_val = &export_assignment.right;
@@ -3050,6 +3095,9 @@ impl<'ast> WebpackAstParser<'ast> {
 				| TK::False
 				// discord uses import() with some weird worker code
 				| TK::Import
+				// webpack modules never contain `export` statements, so this
+				// is always a property name like `e.export`
+				| TK::Export
 				// accessor keywords; minifiers keep these verbatim
 				| TK::Get
 				| TK::Set
@@ -3157,6 +3205,7 @@ impl<'ast> WebpackAstParser<'ast> {
 				| TK::StarEq
 				| TK::Amp2
 				| TK::Star2
+				| TK::Star2Eq
 				| TK::MinusEq
 				| TK::Amp2Eq
 				| TK::Question2Eq
@@ -3253,7 +3302,14 @@ impl<'ast> WebpackAstParser<'ast> {
 					);
 					tl
 				}
-				_ => todo!("mid: {:?} score token {:#?}", self.get_module_id().ok(), t),
+				_ => {
+					debug_assert!(false, "unhandled token kind when scoring find in module {:?}: {t:?}", self.get_module_id().ok());
+					warn!(
+						"unhandled token kind when scoring find in module {:?}: {t:?}",
+						self.get_module_id().ok()
+					);
+					1
+				}
 			};
 			ts += score;
 		}

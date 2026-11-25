@@ -33,3 +33,15 @@ mod json_module {
 		assert!(json.is_some());
 	}
 }
+
+/// one bad `createLoader` call should not discard the modules found by the
+/// other calls
+#[test]
+fn create_loader_keeps_good_calls() {
+	let p = parse!("test_data/wp/review/createLoaderMixed.js");
+	let ids = p.collect_own_intl_modules(
+		ModuleId(632296),
+		&[SmolStr::new_static("createLoader").into()],
+	);
+	assert_eq!(ids, vec![ModuleId(111)]);
+}

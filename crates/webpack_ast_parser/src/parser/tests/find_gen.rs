@@ -82,3 +82,18 @@ fn collects_string_and_ident_intl_keys() {
 		]]
 	);
 }
+
+/// `**=` is [`oxc::parser::Kind::Star2Eq`]
+#[test]
+fn scores_star2_eq() {
+	let parser = parse!("test_data/wp/review/findStar2Eq.js");
+	_ = parser.generate_finds();
+}
+
+/// keyword property names are lexed as their keyword kind, eg
+/// [`oxc::parser::Kind::Export`]
+#[test]
+fn scores_export_keyword_property() {
+	let parser = parse!("test_data/wp/review/findExportProp.js");
+	_ = parser.generate_finds();
+}

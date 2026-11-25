@@ -126,31 +126,27 @@ pub fn flatten_property_access_expression<'ast>(
 ///
 /// if `export_names` is `["foo", "bar", "baz", "qux"]` and the chain is `(module_ident, ["foo", "bar"])`, this will return None,
 ///
-/// TODO: document how [`ExportMapKey::Default`] works with this
+/// [`ExportMapKey::Default`] is `module.exports` itself, so it doesn't consume
+/// an access from the chain. `export_names` of only [`ExportMapKey::Default`]
+/// never match.
 pub fn match_export_chain<'ast>(
 	chain: &PropertyAccessChain<'ast>,
 	export_names: &[ExportMapKey],
 ) -> Option<&'ast IdentifierName<'ast>> {
-	let chain_v = &chain.1;
-	if export_names.len() > chain_v.len() {
-		return None;
-	}
-
+	let mut chain_parts = chain.1.iter().copied();
 	let mut cur = None;
-	for (export_name, chain_part) in export_names
-		.iter()
-		.zip(chain_v.iter().copied())
-	{
-		let chain_part = chain_part.try_unwrap_static().ok()?;
-		cur = Some(chain_part);
-		match export_name {
-			ExportMapKey::Named(name) => {
-				if chain_part.name != name.as_str() {
-					return None;
-				}
-			}
-			ExportMapKey::Default => panic!("TODO: handle default export"),
+	for export_name in export_names {
+		let ExportMapKey::Named(name) = export_name else {
+			continue;
+		};
+		let chain_part = chain_parts
+			.next()?
+			.try_unwrap_static()
+			.ok()?;
+		if chain_part.name != name.as_str() {
+			return None;
 		}
+		cur = Some(chain_part);
 	}
 	cur
 }
@@ -246,21 +242,24 @@ fn filter_export_value(
 /// If a key points to a map and [`ExportMap::cjs_default`] is
 /// <code>[Some](Option::Some)[(ExportValue::Range)](ExportValue::Range)</code>,
 ///  that range is returned immediately.
+///
+/// Also returns how many of `keys` were used to reach the range. Any keys
+/// after that are accesses on the range's value.
 pub fn get_nested_export_from_map<'m, T>(
 	keys: &[ExportMapKey],
 	map: &'m ExportMap<T>,
-) -> Option<&'m ExportRange<T>> {
+) -> Option<(&'m ExportRange<T>, usize)> {
 	let mut cur = map;
-	for key in keys {
+	for (i, key) in keys.iter().enumerate() {
 		match cur.get(key)? {
-			ExportValue::Range(rng) => return Some(rng),
+			ExportValue::Range(rng) => return Some((rng, i + 1)),
 			ExportValue::Map(export_map) => {
 				if let Some(rng) = export_map
 					.cjs_default
 					.as_deref()
 					.and_then(|a| a.try_unwrap_range_ref().ok())
 				{
-					return Some(rng);
+					return Some((rng, i + 1));
 				}
 				cur = export_map;
 			}

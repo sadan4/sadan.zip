@@ -1044,6 +1044,21 @@ mod exports {
 		}
 		"#);
 	}
+
+	/// the read of `t.Foo` in `t.default = t.Foo;` is not an export of `Foo`
+	#[test]
+	fn read_on_rhs_is_not_an_export() {
+		let p = parse!("test_data/wp/review/wreqTReadOnRhs.js");
+		let map = p.get_export_map();
+		let foo = map
+			.get(&SmolStr::new_static("Foo").into())
+			.unwrap();
+		assert!(
+			foo.is_map(),
+			"expected `Foo` to be the class, got {:#?}",
+			p.dbg_export_map()
+		);
+	}
 }
 mod stores {
 	use super::*;

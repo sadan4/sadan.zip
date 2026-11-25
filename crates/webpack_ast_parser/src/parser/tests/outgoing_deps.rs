@@ -28,3 +28,12 @@ fn finds_sync_dep_behind_spread() {
 	let (sync, _) = p.dbg_outgoing_deps();
 	assert_eq!(dep_ids(&sync), vec![75255]);
 }
+
+/// only `wreq(id)` is a sync dep, not `wreq.e(id)` or any other call with a
+/// numeric arg that contains a wreq reference
+#[test]
+fn sync_deps_require_wreq_callee() {
+	let p = parse!("test_data/wp/review/syncDepsNonWreqCallee.js");
+	let (sync, _) = p.dbg_outgoing_deps();
+	assert_eq!(dep_ids(&sync), vec![7]);
+}
