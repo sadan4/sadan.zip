@@ -153,9 +153,13 @@ impl<'ast> WebpackAstParser<'ast> {
 	}
 	fn dbg_intl_keys(&self) -> Vec<(SpanDumper<'_>, SmolStr, Option<SmolStr>)> {
 		self.get_intl_keys()
-			.into_iter()
+			.iter()
 			.map(|(span, key)| {
-				(SpanDumper(span, self.source), key.hashed, key.unhashed)
+				(
+					SpanDumper(*span, self.source),
+					key.hashed.clone(),
+					key.unhashed.clone(),
+				)
 			})
 			.collect()
 	}

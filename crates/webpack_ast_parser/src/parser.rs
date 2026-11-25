@@ -6,6 +6,7 @@ mod enum_iife;
 mod experiment_parsing;
 pub mod export_map;
 mod icons;
+mod intl_key_collector;
 mod json;
 mod lottie;
 mod main_func_finder;
@@ -33,6 +34,7 @@ use crate::{
 			RangeExportMap,
 			RawStoreData,
 		},
+		intl_key_collector::IntlKeyCollector,
 		types::{Importer, ReExport, ResolvedDefinition, SearchElement, WreqD},
 		util::{
 			args_span,
@@ -103,6 +105,7 @@ use oxc::{
 			VariableDeclarationKind,
 		},
 	},
+	ast_visit::Visit as _,
 	parser::{Kind as TK, Token},
 	semantic::{NodeId, ReferenceFlags, ReferenceId, Semantic, SymbolId},
 	span::{GetSpan, SourceType, Span},
@@ -146,6 +149,7 @@ struct Cache<'ast> {
 	num_concatenated_modules: cache::Value<u32>,
 	main_func: cache::Value<Option<&'ast Function<'ast>>>,
 	node_index: cache::Ref<NodeLocationIndex<'ast>>,
+	intl_keys: cache::Ref<Vec<(Span, IntlKey)>>,
 }
 
 impl<'ast> AstParser<'ast> for WebpackAstParser<'ast> {
@@ -621,11 +625,16 @@ impl<'ast> WebpackAstParser<'ast> {
 	/// Get the hashed Discord intl key the cursor at `pos` is sitting on, if
 	/// any.
 	pub fn get_i18n_key_at(&self, pos: u32) -> Option<(Span, SmolStr)> {
+		let (node, key) = self.i18n_key_node_at(pos)?;
+		Some((node.span(), key))
+	}
+
+	fn i18n_key_node_at(&self, pos: u32) -> Option<(AstKind<'ast>, SmolStr)> {
 		let node = self.get_node_at(pos);
 		let key = match node {
-			AstKind::IdentifierReference(id) => id.name.to_smolstr(),
-			AstKind::IdentifierName(id) => id.name.to_smolstr(),
-			AstKind::StringLiteral(s) => s.as_utf8().ok()?.to_smolstr(),
+			AstKind::IdentifierReference(id) => id.name.as_str(),
+			AstKind::IdentifierName(id) => id.name.as_str(),
+			AstKind::StringLiteral(s) => s.as_utf8().ok()?,
 			_ => return None,
 		};
 
@@ -636,7 +645,7 @@ impl<'ast> WebpackAstParser<'ast> {
 		let parent = self.p(node.node_id());
 		match parent {
 			AstKind::StaticMemberExpression(_)
-			| AstKind::ComputedMemberExpression(_) => Some((node.span(), key)),
+			| AstKind::ComputedMemberExpression(_) => Some((node, key.to_smolstr())),
 			_ => None,
 		}
 	}
@@ -671,19 +680,19 @@ impl<'ast> WebpackAstParser<'ast> {
 	/// real keys regardless of the messages accessor used (`x.t.KEY`,
 	/// `x.default.KEY`, ...) while excluding unrelated 6-char member accesses
 	/// (`Object.keys`, `arguments.length`, `.concat`, `.string`, ...).
-	pub fn get_intl_keys(&self) -> Vec<(Span, IntlKey)> {
-		self.toks
-			.iter()
-			.filter_map(|t| {
-				let pos = t.span().start;
-				if !self.is_intl_format_arg(pos) {
-					return None;
-				}
-				let (span, hashed) = self.get_i18n_key_at(pos)?;
-				let unhashed = crate::intl::resolve_unhashed_key(&hashed);
-				Some((span, IntlKey { hashed, unhashed }))
-			})
-			.collect()
+	pub fn get_intl_keys(&self) -> &[(Span, IntlKey)] {
+		self.c.intl_keys.get(|| {
+			let mut collector = IntlKeyCollector::default();
+			collector.visit_program(self.prog);
+			collector
+				.keys
+				.into_iter()
+				.map(|(span, hashed)| {
+					let unhashed = crate::intl::resolve_unhashed_key(&hashed);
+					(span, IntlKey { hashed, unhashed })
+				})
+				.collect()
+		})
 	}
 
 	/// Checks if the current module is the module that exports the `createApexExperiment` function
@@ -1670,33 +1679,6 @@ impl<'ast> WebpackAstParser<'ast> {
 			.collect();
 		Some(OutgoingModuleDepsWithLocs { sync, lazy })
 	}
-	/// Whether the key node at `pos` is used as an argument to a Discord intl
-	/// formatting call, i.e. the nearest enclosing [`CallExpression`] has a
-	/// callee of the form `<x>.string` / `<x>.format*` and the key lies within
-	/// the call's arguments (not the callee itself).
-	fn is_intl_format_arg(&self, pos: u32) -> bool {
-		let ret = try {
-			let node = self.get_node_at(pos);
-			let call =
-				self.find_parent(node.node_id(), AstKind::as_call_expression)?;
-			// the key must be inside the arguments, not part of the callee
-			// (e.g. the `string` in `intl.string(...)` is itself a 6-char member)
-			let callee_span = call.callee.span();
-			let key_span = node.span();
-			if key_span.start >= callee_span.start
-				&& key_span.end <= callee_span.end
-			{
-				return false;
-			}
-			let m = call
-				.callee
-				.as_static_member_expression()?;
-			let method = m.property.name.as_str();
-			method == "string" || method.starts_with("format")
-		};
-		ret.unwrap_or(false)
-	}
-
 	fn is_valid_intl_json(json: &str) -> bool {
 		use serde_json::{Value, from_str};
 		let Ok(Value::Object(obj)) = from_str(json) else {
@@ -3064,17 +3046,20 @@ impl<'ast> WebpackAstParser<'ast> {
 	fn score_find_seq(&self, seq: Vec<Token>) -> ScoredFindSequence {
 		// start with a base of the find length
 		debug_assert!(!seq.is_empty(), "cannot score empty find sequence");
-		let mut ts = seq.last().unwrap().span().end - seq[0].span().start;
-		let mut intl_keys = Vec::new();
+		let (start, end) = (seq[0].span().start, seq.last().unwrap().span().end);
+		let mut ts = end - start;
+		// `seq` is a contiguous run of tokens, so every key starting in its
+		// range starts at one of its tokens
+		let keys = self.get_intl_keys();
+		let lo = keys.partition_point(|(span, _)| span.start < start);
+		let hi = keys.partition_point(|(span, _)| span.start < end);
+		let intl_keys = keys[lo..hi]
+			.iter()
+			.map(|(_, key)| key.clone())
+			.collect();
 		for t in &seq {
 			let tl = t.span().size();
 			debug_assert_ne!(tl, 0, "token has zero length");
-			if self.is_intl_format_arg(t.span().start)
-				&& let Some((_, hashed)) = self.get_i18n_key_at(t.span().start)
-			{
-				let unhashed = crate::intl::resolve_unhashed_key(&hashed);
-				intl_keys.push(IntlKey { hashed, unhashed });
-			}
 			let score = match t.kind() {
 				TK::Ident
 				// special-case ident

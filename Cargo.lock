@@ -5689,6 +5689,7 @@ dependencies = [
  "arrayvec",
  "ast_parser",
  "async-trait",
+ "criterion",
  "daft",
  "derive_more",
  "explorer_types",
@@ -5712,6 +5713,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "url",
+ "webpack_chunk_parser",
  "zstd",
 ]
 
@@ -5721,6 +5723,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "ast_parser",
+ "criterion",
  "derive_more",
  "explorer_types",
  "insta",

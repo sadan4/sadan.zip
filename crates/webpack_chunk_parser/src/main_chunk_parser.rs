@@ -2,7 +2,7 @@
 use crate::{
 	ChunkHashEntry,
 	Sealed,
-	base::{WebpackChunkParser, WebpackChunkParserImpl},
+	base::WebpackChunkParserImpl,
 };
 use ast_parser::{
 	AstParser,
@@ -689,19 +689,36 @@ impl<'ast> WebpackMainChunkParser<'ast> {
 	}
 
 	pub fn get_build_number(&self) -> PResult<SmolStr> {
-		let modules = self.get_defined_modules()?;
-		let is_build_module = |m_txt: &&String| {
+		// borrow module sources rather than copying the whole chunk
+		let modules = self
+			.get_module_object()?
+			.properties
+			.iter()
+			.filter_map(|entry| self.try_get_chunk_entry_src(entry).ok())
+			.map(|(id, src)| (id, src.text()));
+		let is_build_module = |m_txt: &str| {
 			BUILD_MODULE_NEEDLE
 				.find(m_txt.as_bytes())
 				.is_some()
 		};
 		// use known build modules to save time, fall back to scanning them all
 		// FIXME: warn when the known ids miss
-		let build_module = KNOWN_BUILD_MODULE_IDS
-			.iter()
-			.filter_map(|id| modules.get(id))
-			.find(is_build_module)
-			.or_else(|| modules.values().find(is_build_module));
+		let build_module = modules
+			.clone()
+			.filter_map(|(id, m_txt)| {
+				let rank = KNOWN_BUILD_MODULE_IDS
+					.iter()
+					.position(|known| *known == id)?;
+				Some((rank, m_txt))
+			})
+			.filter(|(_, m_txt)| is_build_module(m_txt))
+			.min_by_key(|(rank, _)| *rank)
+			.map(|(_, m_txt)| m_txt)
+			.or_else(|| {
+				modules
+					.map(|(_, m_txt)| m_txt)
+					.find(|m_txt| is_build_module(m_txt))
+			});
 		if let Some(m_txt) = build_module {
 			let id = BUILD_NUMBER_REGEX
 				.captures(m_txt)
@@ -765,6 +782,7 @@ impl<'ast> WebpackChunkParserImpl<'ast> for WebpackMainChunkParser<'ast> {
 #[cfg(test)]
 mod tests {
 	use super::*;
+	use crate::base::WebpackChunkParser;
 	use insta::assert_ron_snapshot;
 	use itertools::Itertools;
 	use oxc::allocator::Allocator;

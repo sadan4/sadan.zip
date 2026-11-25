@@ -20,8 +20,13 @@ smol_str.workspace       = true
 tracing.workspace        = true
 
 [dev-dependencies]
+criterion.workspace = true
 insta.workspace     = true
 itertools.workspace = true
+
+[[bench]]
+harness = false
+name    = "build_number"
 
 [lints]
 workspace = true

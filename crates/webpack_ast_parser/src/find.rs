@@ -2,6 +2,7 @@ use oxc::{parser::Token, span::Span};
 use smol_str::SmolStr;
 
 /// An i18n/intl key referenced within a find sequence.
+#[derive(Clone)]
 pub struct IntlKey {
 	/// the 6-char hashed key as it appears in source (eg `Go5Vvs`)
 	pub hashed: SmolStr,

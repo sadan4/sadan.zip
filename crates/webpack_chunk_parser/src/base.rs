@@ -16,6 +16,19 @@ pub(crate) trait WebpackChunkParserImpl<'ast>: Sealed {
 		&self,
 		entry: &'ast ObjectPropertyKind<'ast>,
 	) -> PResult<ModuleEntry> {
+		let (id, entry_src) = self.try_get_chunk_entry_src(entry)?;
+		let src = match entry_src {
+			ChunkEntrySrc::Method(body) => format!("function{body}"),
+			ChunkEntrySrc::Function(func) => func.to_string(),
+		};
+		Ok(ModuleEntry(id, src))
+	}
+	/// Like [`Self::try_parse_chunk_entry`], but borrows the module source
+	/// instead of copying it
+	fn try_get_chunk_entry_src(
+		&self,
+		entry: &'ast ObjectPropertyKind<'ast>,
+	) -> PResult<(ModuleId, ChunkEntrySrc<'ast>)> {
 		let entry = entry
 			.as_property()
 			.ok_or_else(|| err(entry, "entry is not an object property"))?;
@@ -32,8 +45,7 @@ pub(crate) trait WebpackChunkParserImpl<'ast>: Sealed {
 				.as_function_expression()
 				.unwrap();
 			// (...) {...} of `{foo(...) {...}}`
-			let body = &self.get_source_text()[func.span];
-			format!("function{body}")
+			ChunkEntrySrc::Method(&self.get_source_text()[func.span])
 		} else {
 			let func = entry
 				.value
@@ -42,11 +54,26 @@ pub(crate) trait WebpackChunkParserImpl<'ast>: Sealed {
 					err(&entry.value, "value is not a function expression")
 				})?;
 			// function(...) {...} of `{foo: function(...) {...}}`
-			let body = &self.get_source_text()[func.span];
-			body.to_string()
-			// format!("{body}")
+			ChunkEntrySrc::Function(&self.get_source_text()[func.span])
 		};
-		Ok(ModuleEntry(key.into(), src))
+		Ok((key.into(), src))
+	}
+}
+
+/// The source of a module in a chunk, borrowed from the chunk source
+pub(crate) enum ChunkEntrySrc<'ast> {
+	/// `(...) {...}` of `{foo(...) {...}}`, missing the leading `function`
+	Method(&'ast str),
+	/// `function(...) {...}` of `{foo: function(...) {...}}`
+	Function(&'ast str),
+}
+
+impl<'ast> ChunkEntrySrc<'ast> {
+	/// The borrowed source text, see the variants for what each one covers
+	pub(crate) const fn text(&self) -> &'ast str {
+		match self {
+			Self::Method(s) | Self::Function(s) => s,
+		}
 	}
 }
 
