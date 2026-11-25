@@ -5,10 +5,8 @@ use oxc::{
 	allocator::{Allocator, Dummy, GetAllocator},
 	ast::{
 		ast::{
-			BigintBase,
 			Expression,
 			IdentifierReference,
-			NumberBase,
 			Str,
 			TemplateElementValue,
 			TemplateLiteral,
@@ -43,25 +41,15 @@ impl<'a, 'ast: 'a, State> Ctx<'a, 'ast, State> {
 		span: Span,
 	) -> Expression<'ast> {
 		match value {
-			ConstantValue::Number(n) => Expression::new_numeric_literal(
-				span,
-				n,
-				None,
-				NumberBase::Float,
-				self,
-			),
+			ConstantValue::Number(n) => {
+				Expression::new_numeric_literal(span, n, None, self)
+			}
 			ConstantValue::BigInt(n) => {
 				let str_repr = self
 					.ast
 					.allocator()
 					.alloc_str(&n.to_string());
-				Expression::new_big_int_literal(
-					span,
-					str_repr,
-					None,
-					BigintBase::Decimal,
-					self,
-				)
+				Expression::new_big_int_literal(span, str_repr, None, self)
 			}
 			ConstantValue::String(atom) => {
 				Expression::new_string_literal(span, atom, None, self)

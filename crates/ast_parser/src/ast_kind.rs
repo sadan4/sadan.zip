@@ -317,10 +317,13 @@ impl<'ast> IntoAstKind<'ast> for &'ast PropertyKey<'ast> {
 			PropertyKey::PrivateIdentifier(e) => e.into_ast_kind(),
 			PropertyKey::BooleanLiteral(e) => e.into_ast_kind(),
 			PropertyKey::NullLiteral(e) => e.into_ast_kind(),
-			PropertyKey::NumericLiteral(e) => e.into_ast_kind(),
-			PropertyKey::BigIntLiteral(e) => e.into_ast_kind(),
+			PropertyKey::StaticNumericLiteral(e)
+			| PropertyKey::NumericLiteral(e) => e.into_ast_kind(),
+			PropertyKey::StaticBigIntLiteral(e)
+			| PropertyKey::BigIntLiteral(e) => e.into_ast_kind(),
 			PropertyKey::RegExpLiteral(e) => e.into_ast_kind(),
-			PropertyKey::StringLiteral(e) => e.into_ast_kind(),
+			PropertyKey::StaticStringLiteral(e)
+			| PropertyKey::StringLiteral(e) => e.into_ast_kind(),
 			PropertyKey::TemplateLiteral(e) => e.into_ast_kind(),
 			PropertyKey::Identifier(e) => e.into_ast_kind(),
 			PropertyKey::ImportMeta(e) => e.into_ast_kind(),

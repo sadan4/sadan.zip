@@ -2,15 +2,15 @@ use super::util::Ctx;
 use ast_parser::exts::ExpressionExt as _;
 use derive_more::{Deref, DerefMut};
 use oxc::{
-	allocator::{Allocator, CloneIn, GetAllocator}, ast::{
-		ast::{
-			Expression,
-			IdentifierReference,
-			NumberBase,
-			TSEnumMemberName,
-		},
+	allocator::{Allocator, CloneIn, GetAllocator},
+	ast::{
+		ast::{Expression, IdentifierReference, TSEnumMemberName},
 		builder::{AstBuilder, GetAstBuilder},
-	}, minifier::PropertyReadSideEffects, semantic::{ReferenceId, SymbolId}, span::{GetSpan, Span}, str::JSStr,
+	},
+	minifier::PropertyReadSideEffects,
+	semantic::{ReferenceId, SymbolId},
+	span::{GetSpan, Span},
+	str::JSStr,
 };
 use oxc_ecmascript::{
 	GlobalContext,
@@ -50,9 +50,13 @@ fn inline_enum_references_in_expr<'ast>(
 				&& ref_sym_id == enum_symbol_id
 			{
 				// This is a reference to our enum, try to inline it
-				if let Some((span, enum_value)) =
-					value_map.get(&member_expr.property.name.as_arena_str().into())
-				{
+				if let Some((span, enum_value)) = value_map.get(
+					&member_expr
+						.property
+						.name
+						.as_arena_str()
+						.into(),
+				) {
 					return enum_value_to_expression(enum_value, *span, ctx);
 				}
 			}
@@ -106,13 +110,9 @@ fn enum_value_to_expression<'ast>(
 	ctx: &Ctx<'_, 'ast, ()>,
 ) -> Expression<'ast> {
 	match value {
-		EnumValue::Number(n) => Expression::new_numeric_literal(
-			span,
-			*n,
-			None,
-			NumberBase::Decimal,
-			ctx,
-		),
+		EnumValue::Number(n) => {
+			Expression::new_numeric_literal(span, *n, None, ctx)
+		}
 		EnumValue::String(atom) => {
 			Expression::new_string_literal(span, *atom, None, ctx)
 		}
@@ -189,9 +189,7 @@ impl<'ast> Traverse<'ast, ()> for InlineEnumsPass<'ast> {
 					let evaluated = expr.evaluate_value(&tracker);
 
 					let value = match evaluated {
-						Some(ConstantValue::String(s)) => {
-							EnumValue::String(s)
-						}
+						Some(ConstantValue::String(s)) => EnumValue::String(s),
 						Some(ConstantValue::Number(n)) => {
 							debug_assert!(n.is_finite() && n.fract() == 0.);
 							last_value = Some(n as i32);
@@ -270,13 +268,7 @@ impl<'ast> Traverse<'ast, ()> for InlineEnumsPass<'ast> {
 		};
 		match constant_value {
 			EnumValue::Number(n) => {
-				*node = Expression::new_numeric_literal(
-					*span,
-					*n,
-					None,
-					NumberBase::Decimal,
-					&ctx,
-				);
+				*node = Expression::new_numeric_literal(*span, *n, None, &ctx);
 			}
 			EnumValue::String(atom) => {
 				*node =
@@ -309,9 +301,7 @@ impl<'ast> GlobalContext<'ast> for EnumValueTracker<'_, 'ast> {
 	) -> Option<ConstantValue<'ast>> {
 		match self.0.get(&ref_id) {
 			Some(EnumValue::Number(e)) => Some(ConstantValue::Number(*e)),
-			Some(EnumValue::String(s)) => {
-				Some(ConstantValue::String(*s))
-			}
+			Some(EnumValue::String(s)) => Some(ConstantValue::String(*s)),
 			Some(EnumValue::Computed(_)) => None,
 			None => self
 				.1

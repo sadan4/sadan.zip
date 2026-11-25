@@ -313,7 +313,7 @@ impl<'ast> WebpackMainChunkParser<'ast> {
 	fn parse_hash_map_entry(prop: &ObjectProperty) -> PResult<ChunkHashEntry> {
 		if prop.method
 			|| prop.shorthand
-			|| prop.computed
+			|| prop.key.is_computed()
 			|| prop.kind != PropertyKind::Init
 		{
 			return Err(err(

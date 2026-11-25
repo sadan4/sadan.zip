@@ -193,12 +193,16 @@ impl ObjectExpressionExt for ObjectExpression<'_> {
 				PropertyKey::StaticIdentifier(i) if i.name == name => {
 					return Some(prop);
 				}
-				PropertyKey::NumericLiteral(num)
+				PropertyKey::StaticNumericLiteral(num)
+				| PropertyKey::NumericLiteral(num)
 					if num.value.to_string() == name =>
 				{
 					return Some(prop);
 				}
-				PropertyKey::StringLiteral(s) if s.value == name => {
+				PropertyKey::StaticStringLiteral(s)
+				| PropertyKey::StringLiteral(s)
+					if s.value == name =>
+				{
 					return Some(prop);
 				}
 				_ => {}
@@ -265,9 +269,51 @@ impl<'ast> ExpressionExt<'ast> for PropertyKey<'ast> {
 	fn as_expr_mut_(&mut self) -> Option<&mut Expression<'ast>> {
 		self.as_expression_mut()
 	}
+
+	// non-computed literal keys are not expressions, but should still be
+	// treated as literals
+	fn as_numeric_literal(&self) -> Option<&NumericLiteral<'ast>> {
+		match self {
+			PropertyKey::StaticNumericLiteral(n)
+			| PropertyKey::NumericLiteral(n) => Some(n),
+			_ => None,
+		}
+	}
+	fn as_numeric_literal_mut(&mut self) -> Option<&mut NumericLiteral<'ast>> {
+		match self {
+			PropertyKey::StaticNumericLiteral(n)
+			| PropertyKey::NumericLiteral(n) => Some(n),
+			_ => None,
+		}
+	}
+	fn as_big_int_literal(&self) -> Option<&BigIntLiteral<'ast>> {
+		match self {
+			PropertyKey::StaticBigIntLiteral(n)
+			| PropertyKey::BigIntLiteral(n) => Some(n),
+			_ => None,
+		}
+	}
+	fn as_big_int_literal_mut(&mut self) -> Option<&mut BigIntLiteral<'ast>> {
+		match self {
+			PropertyKey::StaticBigIntLiteral(n)
+			| PropertyKey::BigIntLiteral(n) => Some(n),
+			_ => None,
+		}
+	}
+	fn as_string_literal(&self) -> Option<&StringLiteral<'ast>> {
+		match self {
+			PropertyKey::StaticStringLiteral(s)
+			| PropertyKey::StringLiteral(s) => Some(s),
+			_ => None,
+		}
+	}
+
 	fn dbg_name(&self) -> &'static str {
 		match self {
 			PropertyKey::StaticIdentifier(_) => "StaticIdentifier",
+			PropertyKey::StaticStringLiteral(_) => "StaticStringLiteral",
+			PropertyKey::StaticNumericLiteral(_) => "StaticNumericLiteral",
+			PropertyKey::StaticBigIntLiteral(_) => "StaticBigIntLiteral",
 			PropertyKey::PrivateIdentifier(_) => "PrivateIdentifier",
 			// should never error
 			_ => self.as_expr_().unwrap().dbg_name(),
@@ -862,8 +908,10 @@ pub trait ExpressionExt<'ast>: GetSpan {
 	}
 
 	fn as_string_literal_like(&self) -> Option<(JSStr<'ast>, Span)> {
+		if let Some(s) = self.as_string_literal() {
+			return Some((s.value, s.span));
+		}
 		match self.as_expr_()? {
-			Expression::StringLiteral(s) => Some((s.value, s.span)),
 			Expression::TemplateLiteral(t)
 				if t.is_no_substitution_template() =>
 			{

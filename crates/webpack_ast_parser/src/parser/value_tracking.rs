@@ -496,6 +496,15 @@ impl<'ast> WebpackAstParser<'ast> {
 								ident.name.as_str(),
 							)
 						}
+						PropertyKey::StaticStringLiteral(lit) => {
+							ConstantPropertyKey::from_string(lit.as_utf8()?)
+						}
+						PropertyKey::StaticNumericLiteral(lit) => {
+							ConstantPropertyKey::from_number(lit.value)
+						}
+						PropertyKey::StaticBigIntLiteral(lit) => {
+							ConstantPropertyKey::from_string(lit.value.as_str())
+						}
 						PropertyKey::PrivateIdentifier(ident) => {
 							return Err(self.local_err(
 								&**ident,
@@ -512,7 +521,7 @@ impl<'ast> WebpackAstParser<'ast> {
 					};
 					// `{ __proto__: a }` sets the prototype, it does not
 					// define a property
-					if !prop.computed
+					if !prop.key.is_computed()
 						&& !prop.shorthand
 						&& key
 							== ConstantPropertyKey::String(
