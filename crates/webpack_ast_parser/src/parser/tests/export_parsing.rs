@@ -740,6 +740,19 @@ mod wreq_d {
 	}
 
 	#[test]
+	fn values_object_export() {
+		let p = parse!("test_data/wp/wreq.d/valuesObject.js");
+		let keys = p
+			.get_export_map()
+			.exports
+			.keys()
+			.map(SmolStr::as_str)
+			.sorted()
+			.collect::<Vec<_>>();
+		assert_eq!(keys, ["Au", "Ds", "EX", "F9"]);
+	}
+
+	#[test]
 	#[should_panic(expected = "recursive export map; would stack overflow")]
 	fn self_referential_export() {
 		let alloc = Allocator::new();

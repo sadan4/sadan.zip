@@ -2598,11 +2598,20 @@ impl<'ast> WebpackAstParser<'ast> {
 		Some(ret)
 	}
 	fn get_export_map_raw_wreq_d(&self) -> Option<RawExportMap<'ast>> {
-		let exports_obj = self.find_wreq_d()?.obj;
-		Some(
-			self.raw_make_export_map_recursive(exports_obj)
-				.unwrap_map(),
-		)
+		let wreq_d = self.find_wreq_d()?;
+		let mut getters_map = self
+			.raw_make_export_map_recursive(wreq_d.getters)
+			.unwrap_map();
+		if let Some(values) = wreq_d.values {
+			let values_map = self
+				.raw_make_export_map_recursive(values)
+				.unwrap_map();
+			if getters_map.is_empty() {
+				return Some(values_map);
+			}
+			getters_map.merge_with(values_map);
+		}
+		Some(getters_map)
 	}
 
 	fn impl_find_wreq_d(&self) -> Option<WreqD<'ast>> {
@@ -2624,7 +2633,7 @@ impl<'ast> WebpackAstParser<'ast> {
 					.as_call_expression()?;
 				// we should only ever have two arguments
 				let args = &call.arguments;
-				if args.len() != 2 {
+				if !matches!(args.len(), 2 | 3) {
 					continue;
 				}
 
@@ -2641,7 +2650,10 @@ impl<'ast> WebpackAstParser<'ast> {
 				WreqD {
 					_call: call,
 					_exports: exports,
-					obj,
+					getters: obj,
+					values: args
+						.get(2)
+						.and_then(Argument::as_object_expression),
 				}
 			};
 			if let Some(ret) = ret {
@@ -3046,7 +3058,8 @@ impl<'ast> WebpackAstParser<'ast> {
 	fn score_find_seq(&self, seq: Vec<Token>) -> ScoredFindSequence {
 		// start with a base of the find length
 		debug_assert!(!seq.is_empty(), "cannot score empty find sequence");
-		let (start, end) = (seq[0].span().start, seq.last().unwrap().span().end);
+		let (start, end) =
+			(seq[0].span().start, seq.last().unwrap().span().end);
 		let mut ts = end - start;
 		// `seq` is a contiguous run of tokens, so every key starting in its
 		// range starts at one of its tokens

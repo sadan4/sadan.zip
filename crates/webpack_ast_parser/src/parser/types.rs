@@ -29,7 +29,9 @@ pub struct WreqD<'ast> {
 	/// `exports` in the above example
 	pub _exports: &'ast IdentifierReference<'ast>,
 	/// `{ foo: () => local_foo }` in the above example
-	pub obj: &'ast ObjectExpression<'ast>,
+	pub getters: &'ast ObjectExpression<'ast>,
+	/// plain values instead of the getters in [`WreqD::obj`]
+	pub values: Option<&'ast ObjectExpression<'ast>>,
 }
 
 /// A value that can represent val in `wreq.d(exports, { foo: () => /*val*/ })`
