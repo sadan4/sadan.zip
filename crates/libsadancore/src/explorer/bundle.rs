@@ -14,7 +14,7 @@ use crate::{
 	constants::FULL_BUNDLE_ENDPOINT,
 	err::Result,
 	explorer::meta::Meta,
-	util::{console_log, decode_struct, fetch_struct},
+	util::{decode_struct, fetch_struct},
 	var_collector::collect_css_vars,
 };
 use anyhow::{Context, anyhow};
@@ -881,7 +881,7 @@ impl Bundle {
 			.copied()
 		{
 			alloc.reset();
-			// don't cache the formatted source, even though it would not 
+			// don't cache the formatted source, even though it would not
 			// oom, it's still a lot memory
 			let cached = self
 				.inner
