@@ -43,7 +43,7 @@ impl List {
 		self.items.pop_back()
 	}
 
-	pub const fn is_empty(&self) -> bool {
+	pub fn is_empty(&self) -> bool {
 		self.items.is_empty()
 	}
 
