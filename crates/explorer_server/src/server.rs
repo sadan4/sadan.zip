@@ -708,7 +708,7 @@ async fn get_latest_build_meta(State(state): State<crate::State>) -> Result {
 	Ok(sized_response(MSGPACK_MIME_TYPE, raw))
 }
 
-#[instrument]
+#[instrument(skip(state))]
 pub async fn serve(bind_addr: &str, state: crate::State) -> anyhow::Result<()> {
 	let app = Router::new()
 		.route("/build/{id}/metadata", get(get_build_metadata))

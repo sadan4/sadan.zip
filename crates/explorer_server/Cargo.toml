@@ -14,6 +14,7 @@ explorer_types.workspace       = true
 git_hash.workspace             = true
 http.workspace                 = true
 libc.workspace                 = true
+miette_ui.workspace            = true
 redis.workspace                = true
 reqwest.workspace              = true
 rmp-serde.workspace            = true

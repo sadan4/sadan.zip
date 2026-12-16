@@ -3,12 +3,6 @@ members         = ["crates/*"]
 package.edition = "2024"
 resolver        = "3"
 
-[workspace.metadata.cargo-shear]
-# oxc_span is only pulled in for its "serialize" feature, which adds
-# `Serialize` impls to `oxc::span::Span` (re-exported by `oxc`). It's
-# never imported by name, so cargo-shear can't see the usage.
-ignored = ["oxc_span"]
-
 [workspace.dependencies]
 anyhow                   = "1"
 arrayvec                 = "0.7"
@@ -68,9 +62,9 @@ reqwest                  = { version = "0.13", features = ["stream", "query"] }
 reqwest-middleware       = { version = "0.5", features = ["query"] }
 reqwest-retry            = "0.9"
 rmcp                     = "3"
-schemars                 = "1"
 rmp-serde                = "1"
 rustc-hash               = "2"
+schemars                 = "1"
 serde                    = { version = "1", features = ["derive", "rc"] }
 serde-wasm-bindgen       = "0.6"
 serde_json               = { version = "1", features = ["preserve_order"] }
@@ -91,7 +85,7 @@ toml                     = "1"
 tower-http               = { version = "0.7", features = ["cors"] }
 tower-lsp-server         = "0.23"
 tracing                  = "0.1"
-tracing-subscriber       = { version = "0.3", features = ["env-filter", "time"] }
+tracing-subscriber       = { version = "0.3", features = ["env-filter", "time", "json"] }
 typesize                 = { version = "0.1", features = ["smol_str"] }
 unicode-ident            = "1"
 unicode-width            = "0.2"
@@ -123,6 +117,13 @@ text_diff            = { path = "crates/text_diff" }
 vencord_ast_parser   = { path = "crates/vencord_ast_parser" }
 webpack_ast_parser   = { path = "crates/webpack_ast_parser" }
 webpack_chunk_parser = { path = "crates/webpack_chunk_parser" }
+
+[workspace.metadata.cargo-shear]
+# oxc_span is only pulled in for its "serialize" feature, which adds
+# `Serialize` impls to `oxc::span::Span` (re-exported by `oxc`). It's
+# never imported by name, so cargo-shear can't see the usage.
+ignored = ["oxc_span"]
+
 
 [patch.crates-io]
 typesize = { git = "https://github.com/sadan4/typesize", branch = "feat/smolstr" }

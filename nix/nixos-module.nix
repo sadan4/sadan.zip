@@ -72,6 +72,12 @@ in {
 					type = types.bool;
 					description = "wether to scrape the discord stable branch";
 				};
+			logFmt =
+				mkOption {
+					default = "plain-text";
+					type = types.enum ["plain-text" "json"];
+					description = "The log format to use.";
+				};
 		};
 	};
 
@@ -120,7 +126,7 @@ in {
 					User = cfg.user;
 					Group = cfg.group;
 					WorkingDirectory = cfg.stateDir;
-					ExecStart = "${lib.getExe cfg.package} --host ${cfg.settings.host} --port ${toString cfg.settings.port} ${lib.optionalString (cfg.settings.cacheUri != null) "--redis-uri ${cfg.settings.cacheUri}"} ${scrapeCanaryFlag cfg.settings.scrapeCanary} ${scrapeStableFlag cfg.settings.scrapeStable}";
+					ExecStart = "${lib.getExe cfg.package} --log-fmt ${cfg.settings.logFmt} --host ${cfg.settings.host} --port ${toString cfg.settings.port} ${lib.optionalString (cfg.settings.cacheUri != null) "--redis-uri ${cfg.settings.cacheUri}"} ${scrapeCanaryFlag cfg.settings.scrapeCanary} ${scrapeStableFlag cfg.settings.scrapeStable}";
 					Restart = "always";
 					# Access write directories
 					ReadWritePaths = [

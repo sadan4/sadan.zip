@@ -5,7 +5,7 @@ mod server;
 mod state;
 mod watcher;
 
-use clap::{ArgAction, Parser};
+use clap::{ArgAction, Parser, ValueEnum};
 use explorer_types::Channel;
 use std::process;
 use tokio::task::JoinSet;
@@ -22,6 +22,13 @@ use tracing_subscriber::{
 
 pub use crate::state::State;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum, Default)]
+enum LogType {
+	#[default]
+	PlainText,
+	Json,
+}
+
 #[derive(Parser)]
 #[command(version, about)]
 struct Cli {
@@ -35,10 +42,9 @@ struct Cli {
 	scrape_stable: bool,
 	#[arg(long, default_value_t = true, action = ArgAction::Set)]
 	scrape_canary: bool,
+	#[arg(long, default_value_t = LogType::PlainText, value_enum)]
+	log_fmt: LogType,
 }
-
-#[expect(dead_code)]
-const BIN_EXT: &str = if cfg!(windows) { ".exe" } else { "" };
 
 /// glibc loves to log gbs of memory and not return to the os, bloating RSS
 pub fn trim_heap() {
@@ -49,7 +55,7 @@ pub fn trim_heap() {
 	}
 }
 
-fn install_tracing() {
+fn install_tracing(log_type: LogType) {
 	let filter_layer = EnvFilter::try_from_default_env()
 		.or_else(|_| {
 			EnvFilter::builder().parse(if cfg!(debug_assertions) {
@@ -59,16 +65,26 @@ fn install_tracing() {
 			})
 		})
 		.unwrap();
-	tracing_subscriber::registry()
-		.with(tracing_subscriber::fmt::layer())
-		.with(filter_layer)
-		.init();
+	let base_fmt_layer = tracing_subscriber::fmt::layer()
+		.with_ansi_sanitization(false)
+		.with_ansi(true);
+	match log_type {
+		LogType::PlainText => tracing_subscriber::registry()
+			.with(base_fmt_layer)
+			.with(filter_layer)
+			.init(),
+		LogType::Json => tracing_subscriber::registry()
+			.with(base_fmt_layer.json())
+			.with(filter_layer)
+			.init(),
+	}
 }
 
 #[tokio::main]
 async fn main() {
 	let cli = Cli::parse();
-	install_tracing();
+	install_tracing(cli.log_fmt);
+	miette_ui::install_miette_hook(false);
 	info!("Starting explorer server...");
 	// TODO: make async
 	match migrate_if_needed() {
