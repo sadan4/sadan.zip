@@ -1,9 +1,7 @@
-use std::hint::likely;
-
 use derive_more::Debug;
 use unicode_ident::is_xid_continue;
 
-use crate::indent_cache::INDENT_CACHE;
+use crate::indent_cache::get_cached_indent_str;
 
 #[derive(Debug)]
 /// if `indent_size` is 0, tabs will be used
@@ -138,24 +136,13 @@ impl FormattedContentBuilder {
 			for _ in 0..self.new_lines {
 				self.add_text("\n");
 			}
-			'done: {
-				if (self.indent_size as usize) < INDENT_CACHE.len() {
-					// SAFETY: we just checked that self.indent_size is a valid index
-					let indent_cache = unsafe {
-						INDENT_CACHE.get_unchecked(self.indent_size as usize)
-					};
-					if likely(
-						(self.nesting_level as usize) < indent_cache.len(),
-					) {
-						// SAFETY: we just checked that it's a valid index
-						let str = unsafe {
-							indent_cache
-								.get_unchecked(self.nesting_level as usize)
-						};
-						self.add_text(str);
-						break 'done;
-					}
-				}
+			// fast-path with pre-computing strings for most indent sizes
+			if let Some(indent) =
+				get_cached_indent_str(self.indent_size, self.nesting_level)
+			{
+				self.add_text(indent);
+			} else {
+				// slow path
 				for _ in 0..self.nesting_level {
 					if self.indent_size == 0 {
 						self.add_text("\t");
