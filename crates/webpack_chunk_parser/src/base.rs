@@ -29,34 +29,50 @@ pub(crate) trait WebpackChunkParserImpl<'ast>: Sealed {
 		&self,
 		entry: &'ast ObjectPropertyKind<'ast>,
 	) -> PResult<(ModuleId, ChunkEntrySrc<'ast>)> {
-		let entry = entry
-			.as_property()
-			.ok_or_else(|| err(entry, "entry is not an object property"))?;
-		let key = entry
-			.key
-			.as_numeric_literal()
-			.ok_or_else(|| err(&entry.key, "key is not a numeric literal"))?
-			.as_u32()
-			.ok_or_else(|| err(&entry.key, "key is not a u32"))?;
-		let src = if entry.method {
-			// entry.method is true so we must be a function
-			let func = entry
-				.value
-				.as_function_expression()
-				.unwrap();
-			// (...) {...} of `{foo(...) {...}}`
-			ChunkEntrySrc::Method(&self.get_source_text()[func.span])
-		} else {
-			let func = entry
-				.value
-				.as_function_expression()
-				.ok_or_else(|| {
-					err(&entry.value, "value is not a function expression")
-				})?;
-			// function(...) {...} of `{foo: function(...) {...}}`
-			ChunkEntrySrc::Function(&self.get_source_text()[func.span])
-		};
-		Ok((key.into(), src))
+		match entry {
+			ObjectPropertyKind::ObjectProperty(entry) => {
+				let func = entry
+					.value
+					.as_function_expression()
+					.ok_or_else(|| {
+						err(&entry.value, "value is not a function expression")
+					})?;
+				let key = entry
+					.key
+					.as_numeric_literal()
+					.ok_or_else(|| {
+						err(&entry.key, "key is not a numeric literal")
+					})?
+					.as_u32()
+					.ok_or_else(|| err(&entry.key, "key is not a u32"))?
+					.into();
+				// function(...) {...} of `{foo: function(...) {...}}`
+				Ok((
+					key,
+					ChunkEntrySrc::Function(&self.get_source_text()[func.span]),
+				))
+			}
+			ObjectPropertyKind::MethodProperty(entry) => {
+				let func = &*entry.value;
+				let key = entry
+					.key
+					.as_numeric_literal()
+					.ok_or_else(|| {
+						err(&entry.key, "key is not a numeric literal")
+					})?
+					.as_u32()
+					.ok_or_else(|| err(&entry.key, "key is not a u32"))?
+					.into();
+				// (...) {...} of `{foo(...) {...}}`
+				Ok((
+					key,
+					ChunkEntrySrc::Method(&self.get_source_text()[func.span]),
+				))
+			}
+			ObjectPropertyKind::SpreadProperty(spread_element) => {
+				Err(err(&**spread_element, "chunk entry is a spread property"))
+			}
+		}
 	}
 }
 

@@ -1,9 +1,5 @@
 #![allow(clippy::unreadable_literal, reason = "we want verbatim module ids")]
-use crate::{
-	ChunkHashEntry,
-	Sealed,
-	base::WebpackChunkParserImpl,
-};
+use crate::{ChunkHashEntry, Sealed, base::WebpackChunkParserImpl};
 use ast_parser::{
 	AstParser,
 	NodeLocationIndex,
@@ -30,7 +26,6 @@ use oxc::{
 		ObjectExpression,
 		ObjectProperty,
 		Program,
-		PropertyKind,
 		Statement,
 		VariableDeclarator,
 	},
@@ -311,11 +306,9 @@ impl<'ast> WebpackMainChunkParser<'ast> {
 	}
 
 	fn parse_hash_map_entry(prop: &ObjectProperty) -> PResult<ChunkHashEntry> {
-		if prop.method
-			|| prop.shorthand
-			|| prop.key.is_computed()
-			|| prop.kind != PropertyKind::Init
-		{
+		// method shorthand, get(){} and set(){} are on ObjectMethodProperty
+		// so we don't have to check for them here
+		if prop.shorthand || prop.key.is_computed() {
 			return Err(err(
 				prop,
 				"chunk hash map entry is not a plain key/value property",

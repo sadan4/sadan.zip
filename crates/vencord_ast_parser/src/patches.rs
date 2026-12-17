@@ -1,5 +1,8 @@
 use crate::hash::hash_message_key;
-use ast_parser::exts::{ExpressionExt as _, TemplateLiteralExt as _};
+use ast_parser::{
+	ast_kind::IntoAstKind,
+	exts::{ExpressionExt as _, TemplateLiteralExt as _},
+};
 use itertools::Itertools;
 use oxc::{
 	allocator::Vec as OxcVec,
@@ -250,7 +253,11 @@ impl<'ast> From<Option<&'ast Expression<'ast>>> for PatchPredicate<'ast> {
 impl Debug for PatchPredicate<'_> {
 	fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
 		f.debug_tuple("PatchPredicate")
-			.field(&self.0.map(Expression::dbg_name))
+			.field(
+				&self
+					.0
+					.map(|e| e.into_ast_kind().debug_name()),
+			)
 			.finish()
 	}
 }

@@ -307,18 +307,6 @@ impl<'ast> ExpressionExt<'ast> for PropertyKey<'ast> {
 			_ => None,
 		}
 	}
-
-	fn dbg_name(&self) -> &'static str {
-		match self {
-			PropertyKey::StaticIdentifier(_) => "StaticIdentifier",
-			PropertyKey::StaticStringLiteral(_) => "StaticStringLiteral",
-			PropertyKey::StaticNumericLiteral(_) => "StaticNumericLiteral",
-			PropertyKey::StaticBigIntLiteral(_) => "StaticBigIntLiteral",
-			PropertyKey::PrivateIdentifier(_) => "PrivateIdentifier",
-			// should never error
-			_ => self.as_expr_().unwrap().dbg_name(),
-		}
-	}
 }
 
 impl<'ast> PropertyKeyExt<'ast> for PropertyKey<'ast> {
@@ -355,13 +343,6 @@ impl<'ast> ExpressionExt<'ast> for Argument<'ast> {
 
 	fn as_expr_mut_(&mut self) -> Option<&mut Expression<'ast>> {
 		self.as_expression_mut()
-	}
-
-	fn dbg_name(&self) -> &'static str {
-		match self {
-			Argument::SpreadElement(_) => "SpreadElement",
-			_ => self.as_expr_().unwrap().dbg_name(),
-		}
 	}
 }
 
@@ -971,62 +952,6 @@ pub trait ExpressionExt<'ast>: GetSpan {
 		match self.as_expr_mut_()? {
 			Expression::LogicalExpression(e) => Some(e.as_mut()),
 			_ => None,
-		}
-	}
-
-	#[deprecated = "use debug_name on AstKind instead"]
-	fn dbg_name(&self) -> &'static str {
-		match self.as_expr_().expect("unreachable") {
-			Expression::BooleanLiteral(_) => "BooleanLiteral",
-			Expression::NullLiteral(_) => "NullLiteral",
-			Expression::NumericLiteral(_) => "NumericLiteral",
-			Expression::BigIntLiteral(_) => "BigIntLiteral",
-			Expression::RegExpLiteral(_) => "RegExpLiteral",
-			Expression::StringLiteral(_) => "StringLiteral",
-			Expression::TemplateLiteral(_) => "TemplateLiteral",
-			Expression::Identifier(_) => "Identifier",
-			Expression::ImportMeta(_) => "ImportMeta",
-			Expression::NewTarget(_) => "NewTarget",
-			Expression::Super(_) => "Super",
-			Expression::ArrayExpression(_) => "ArrayExpression",
-			Expression::ArrowFunctionExpression(_) => "ArrowFunctionExpression",
-			Expression::AssignmentExpression(_) => "AssignmentExpression",
-			Expression::AwaitExpression(_) => "AwaitExpression",
-			Expression::BinaryExpression(_) => "BinaryExpression",
-			Expression::CallExpression(_) => "CallExpression",
-			Expression::ChainExpression(_) => "ChainExpression",
-			Expression::ClassExpression(_) => "ClassExpression",
-			Expression::ConditionalExpression(_) => "ConditionalExpression",
-			Expression::FunctionExpression(_) => "FunctionExpression",
-			Expression::ImportExpression(_) => "ImportExpression",
-			Expression::LogicalExpression(_) => "LogicalExpression",
-			Expression::NewExpression(_) => "NewExpression",
-			Expression::ObjectExpression(_) => "ObjectExpression",
-			Expression::ParenthesizedExpression(_) => "ParenthesizedExpression",
-			Expression::SequenceExpression(_) => "SequenceExpression",
-			Expression::TaggedTemplateExpression(_) => {
-				"TaggedTemplateExpression"
-			}
-			Expression::ThisExpression(_) => "ThisExpression",
-			Expression::UnaryExpression(_) => "UnaryExpression",
-			Expression::UpdateExpression(_) => "UpdateExpression",
-			Expression::YieldExpression(_) => "YieldExpression",
-			Expression::PrivateInExpression(_) => "PrivateInExpression",
-			Expression::JSXElement(_) => "JSXElement",
-			Expression::JSXFragment(_) => "JSXFragment",
-			Expression::TSAsExpression(_) => "TSAsExpression",
-			Expression::TSSatisfiesExpression(_) => "TSSatisfiesExpression",
-			Expression::TSTypeAssertion(_) => "TSTypeAssertion",
-			Expression::TSNonNullExpression(_) => "TSNonNullExpression",
-			Expression::TSInstantiationExpression(_) => {
-				"TSInstantiationExpression"
-			}
-			Expression::V8IntrinsicExpression(_) => "V8IntrinsicExpression",
-			Expression::ComputedMemberExpression(_) => {
-				"ComputedMemberExpression"
-			}
-			Expression::StaticMemberExpression(_) => "StaticMemberExpression",
-			Expression::PrivateFieldExpression(_) => "PrivateFieldExpression",
 		}
 	}
 }

@@ -53,7 +53,7 @@ fn try_fold_bigint_shift<'ast>(
 
 mod fold_template {
 	use crate::pass::util::{Ctx, empty_template_element_value};
-	use ast_parser::exts::ExpressionExt as _;
+	use ast_parser::{ast_kind::IntoAstKind as _, exts::ExpressionExt as _};
 	use oxc::{
 		allocator::GetAllocator,
 		ast::ast::{
@@ -289,10 +289,13 @@ mod fold_template {
 			// we can't handle new expressions rn, and theres nothing that needs them
 			(E::NewExpression(_), _) | (_, E::NewExpression(_)) => None,
 			(left, right) => {
+				// rust borrow checker shits itself if we inline these
+				let left: &Expression = left;
+				let right: &Expression = right;
 				warn!(
 					"unhandled bin exp fold case: left:{}, right:{}",
-					left.dbg_name(),
-					right.dbg_name(),
+					left.into_ast_kind().debug_name(),
+					right.into_ast_kind().debug_name(),
 				);
 				None
 			}

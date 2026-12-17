@@ -76,6 +76,7 @@ use oxc::{
 			Expression,
 			ImportDeclarationSpecifier,
 			ObjectExpression,
+			ObjectPropertyKind,
 			Program,
 			RegExpFlags,
 			RegExpLiteral,
@@ -836,10 +837,18 @@ impl<'ast> VencordAstParser<'ast> {
 			.map_err(|e| err_ns("Failed to find definePlugin").s(e.clone()))?;
 		let mut ret = HashMap::with_capacity(define_plugin.properties.len());
 		for prop in &define_plugin.properties {
-			if let Some(key) = prop
-				.as_property()
-				.and_then(|p| p.key.as_static_identifier())
-			{
+			let key = match prop {
+				ObjectPropertyKind::ObjectProperty(p) => &p.key,
+				ObjectPropertyKind::MethodProperty(p) => &p.key,
+				ObjectPropertyKind::SpreadProperty(prop) => {
+					tracing::debug!(
+						"Skipping non-identifier top-level plugin key at {:?}",
+						prop.span()
+					);
+					continue;
+				}
+			};
+			if let Some(key) = key.as_static_identifier() {
 				ret.insert(key.name.to_smolstr(), key.span);
 			} else {
 				tracing::debug!(

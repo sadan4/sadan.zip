@@ -29,7 +29,6 @@ use oxc::{
 			ObjectExpression,
 			ObjectPropertyKind,
 			PropertyKey,
-			PropertyKind,
 			UnaryOperator,
 		},
 		match_expression,
@@ -483,13 +482,13 @@ impl<'ast> WebpackAstParser<'ast> {
 		let mut props = BTreeMap::new();
 		for prop in &obj.properties {
 			match prop {
+				ObjectPropertyKind::MethodProperty(prop) => {
+					return Err(self.local_err(
+						&**prop,
+						"getters, setters, and methods are not constant values",
+					));
+				}
 				ObjectPropertyKind::ObjectProperty(prop) => {
-					if prop.kind != PropertyKind::Init {
-						return Err(self.local_err(
-							&**prop,
-							"getters and setters are not constant values",
-						));
-					}
 					let key = match &prop.key {
 						PropertyKey::StaticIdentifier(ident) => {
 							ConstantPropertyKey::from_string(

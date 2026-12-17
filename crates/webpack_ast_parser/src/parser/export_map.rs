@@ -34,8 +34,8 @@ use oxc::{
 			MethodDefinitionKind,
 			NewExpression,
 			ObjectExpression,
-			ObjectProperty,
 			ObjectPropertyKind,
+			PropertyKey,
 			SequenceExpression,
 			VariableDeclarator,
 		},
@@ -658,11 +658,30 @@ impl<'ast> WebpackAstParser<'ast> {
 					>,
 				> {
 					match prop {
+						ObjectPropertyKind::MethodProperty(prop) => {
+							let key_txt =
+								SmolStr::new(&self.source[prop.key.span()]);
+							let mut val = self
+								.raw_make_export_map_property_assignment(
+									&prop.key,
+									&*prop.value,
+								);
+							if let Some(def_arr) =
+								val.try_unwrap_map_mut().ok().and_then(
+									ExportMap::get_default_arr_mut_if_exists,
+								) {
+								def_arr.insert(0, prop.key.into_ast_kind());
+							}
+							Some(Box::new(iter::once((key_txt, val))))
+						}
 						ObjectPropertyKind::ObjectProperty(prop) => {
 							let key_txt =
 								SmolStr::new(&self.source[prop.key.span()]);
 							let mut val = self
-								.raw_make_export_map_property_assignment(prop);
+								.raw_make_export_map_property_assignment(
+									&prop.key,
+									&prop.value,
+								);
 							if let Some(def_arr) =
 								val.try_unwrap_map_mut().ok().and_then(
 									ExportMap::get_default_arr_mut_if_exists,
@@ -706,15 +725,18 @@ impl<'ast> WebpackAstParser<'ast> {
 		let annotation = SmolStr::new(self.text(&node));
 		RawExportRange::annotated(iter::once(node), annotation)
 	}
+	/// take key and value separately to abstract over [`ObjectMethodProperty`] and [`ObjectProperty`]
 	fn raw_make_export_map_property_assignment(
 		&self,
-		node: &'ast ObjectProperty<'ast>,
+		// node: &'ast ObjectProperty<'ast>,
+		key: &'ast PropertyKey<'ast>,
+		value: impl IntoAstKind<'ast>,
 	) -> RawExportMapValue<'ast> {
-		let obj_range = self.raw_make_export_map_recursive(&node.value);
+		let obj_range = self.raw_make_export_map_recursive(value);
 		match obj_range {
 			ExportValue::Range(mut export_range) => {
 				// FIXME: this seems... wrong
-				export_range.insert(0, node.key.into_ast_kind());
+				export_range.insert(0, key.into_ast_kind());
 				export_range.into()
 			}
 			map @ ExportValue::Map(_) => map,
@@ -1059,9 +1081,11 @@ impl<'ast> WebpackAstParser<'ast> {
 			| AstKind::RegExpLiteral(_) => self
 				.raw_make_export_map_literalish(node)
 				.into(),
-			AstKind::ObjectProperty(node) => {
-				self.raw_make_export_map_property_assignment(node)
-			}
+			AstKind::ObjectProperty(node) => self
+				.raw_make_export_map_property_assignment(
+					&node.key,
+					&node.value,
+				),
 			AstKind::ArrowFunctionExpression(node) => {
 				self.raw_make_export_map_functionish(Functionish::from(node))
 			}
