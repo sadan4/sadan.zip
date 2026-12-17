@@ -98,6 +98,7 @@ use oxc::{
 			NumericLiteral,
 			ObjectExpression,
 			ObjectProperty,
+			ObjectPropertyKind,
 			Program,
 			Statement,
 			StaticMemberExpression,
@@ -2691,30 +2692,34 @@ impl<'ast> WebpackAstParser<'ast> {
 		obj: &'ast ObjectExpression<'ast>,
 	) {
 		for prop in &obj.properties {
-			let Some(prop) = prop.as_property() else {
-				warn!(
-					"Store flux events has a spread property. This should be handled."
-				);
-				continue;
+			let (key, value) = match prop {
+				ObjectPropertyKind::ObjectProperty(p) => {
+					(&p.key, p.value.into_ast_kind())
+				}
+				ObjectPropertyKind::MethodProperty(m) => {
+					(&m.key, m.value.into_ast_kind())
+				}
+				ObjectPropertyKind::SpreadProperty(_) => {
+					warn!(
+						"store flux events has a spread property. this should be handled."
+					);
+					continue;
+				}
 			};
-			let Some(event_key) = prop.key.as_static_identifier() else {
+			let Some(event_key) = key.as_static_identifier() else {
 				warn!(
 					"Store flux event key is not a static identifier. This should be handled."
 				);
 				continue;
 			};
 			let event_key_txt = SmolStr::new(&self.source[event_key.span()]);
-			let event_handler = match &prop.value {
-				Expression::Identifier(node) => node.into_ast_kind(),
-				Expression::FunctionExpression(func) => {
-					func.id.as_ref().map_or_else(
-						|| func.into_ast_kind(),
-						IntoAstKind::into_ast_kind,
-					)
-				}
-				Expression::ArrowFunctionExpression(func) => {
-					func.into_ast_kind()
-				}
+			let event_handler = match &value {
+				value @ (AstKind::IdentifierReference(_)
+				| AstKind::ArrowFunctionExpression(_)) => *value,
+				AstKind::Function(func) => func.id.as_ref().map_or_else(
+					|| func.into_ast_kind(),
+					IntoAstKind::into_ast_kind,
+				),
 				_ => {
 					warn!(
 						"Store flux event handler is not an identifier or functionish. This should be handled."

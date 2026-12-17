@@ -1227,6 +1227,31 @@ mod stores {
 	}
 
 	#[test]
+	fn method_shorthand_flux_event() {
+		use crate::export_map::{ExportValue, ExtraData};
+
+		let p = parse!("test_data/wp/stores/store-method-flux-event.js");
+		let Some(ExportValue::Map(store)) = p.get_export_map().exports.get("Z")
+		else {
+			panic!("expected Z to be a map");
+		};
+		let ExtraData::Store(data) = &store.extra_data else {
+			panic!("expected store data, got {:?}", store.extra_data);
+		};
+		for event in ["LOGOUT", "PUBLIC_UPSELL_NOTICE_DISMISS"] {
+			let Some(span) = data.flux_events.get(event) else {
+				panic!(
+					"{event} missing from flux events: {:?}",
+					data.flux_events
+						.keys()
+						.collect::<Vec<_>>()
+				);
+			};
+			assert!(!span.is_empty(), "{event} has an empty span");
+		}
+	}
+
+	#[test]
 	fn with_getters() {
 		let p = parse!("test_data/wp/stores/getter.js");
 		let map = p.dbg_export_map();
