@@ -560,9 +560,6 @@ impl<'a> JavaScriptFormatter<'a> {
 					&[F::NewLine, F::Dedent, F::Token, F::Space]
 				}
 			}
-			N::DoWhileStatement(_) if tk == TK::Semicolon => {
-				&[F::Token, F::NewLine]
-			}
 			N::ClassBody(_) if tk == TK::LCurly => {
 				&[F::Space, F::Token, F::NewLine, F::Indent]
 			}
@@ -784,6 +781,9 @@ impl<'a> JavaScriptFormatter<'a> {
 			| N::ReturnStatement(_)
 			| N::EmptyStatement(_)
 			| N::ExpressionStatement(_)
+			// ASI always terminates a do-while after its `)`, so the next
+			// statement needs its own line even without a semicolon
+			| N::DoWhileStatement(_)
 			| N::ImportDeclaration(_)
 			| N::ExportAllDeclaration(_)
 			| N::ExportDefaultDeclaration(_)

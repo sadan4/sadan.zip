@@ -1,6 +1,6 @@
 #![allow(clippy::needless_raw_string_hashes)]
 //! ported from <https://github.com/ChromeDevTools/devtools-frontend/blob/main/front_end/entrypoints/formatter_worker/JavaScriptFormatter.test.ts>
-//! most recent ported commit: af65890f8b3b28930a3f19a9cc636319a2f3ff13
+//! most recent ported commit: 067f4f42d80d42793b32d4d3ab7b94fe5bc4edce
 use anyhow::Result;
 use insta::assert_snapshot;
 use macros::test;
@@ -99,6 +99,30 @@ fn do_while_loops() {
 	  if (true) {}
 	}
 	");
+}
+
+#[test]
+fn do_while_loops_without_semicolons() {
+	assert_eq!(
+		format2("do {} while (condition) statement").unwrap(),
+		"do {} while (condition)\nstatement\n",
+	);
+	assert_eq!(
+		format2("function demo() {do {} while (false) if (true) {}}").unwrap(),
+		"function demo() {\n  do {} while (false)\n  if (true) {}\n}\n",
+	);
+	assert_eq!(
+		format2("do a(); while (condition) statement").unwrap(),
+		"do\n  a();\nwhile (condition)\nstatement\n",
+	);
+	assert_eq!(
+		format2("do {} while (condition) (foo)()").unwrap(),
+		"do {} while (condition)\n(foo)()\n",
+	);
+	assert_eq!(
+		format2("if (a) do {} while (b) c();").unwrap(),
+		"if (a)\n  do {} while (b)\nc();\n",
+	);
 }
 
 #[test]
