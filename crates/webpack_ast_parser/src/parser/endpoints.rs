@@ -151,6 +151,7 @@ fn is_window_access(expr: &Expression) -> bool {
 	}
 }
 
+/// Endpoint scraping
 impl<'ast> WebpackAstParser<'ast> {
 	pub fn as_endpoints_module(&self) -> Option<PResult<Vec<Endpoint>>> {
 		let obj = self.as_raw_endpoints_module()?;

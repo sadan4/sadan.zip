@@ -28,6 +28,7 @@ use oxc::ast::ast::{Expression, ObjectExpression, ObjectProperty};
 use parser_diag::{PResult, err};
 use tracing::debug;
 
+/// Experiment parsing and scraping;
 impl<'ast> WebpackAstParser<'ast> {
 	// nothing outside of here uses this as of now
 	pub(crate) fn find_exported_func_by_returned_obj_props(

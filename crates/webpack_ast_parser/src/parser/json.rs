@@ -4,6 +4,7 @@ use serde_json::{Map, Number, Value};
 
 use super::value_tracking::{ConstantPropertyKey, ConstantValue, SpannedValue};
 
+/// Json utils
 impl<'ast> super::WebpackAstParser<'ast> {
 	/// Resolves the constant value of `expr` and converts it to json
 	#[expect(clippy::future_not_send)]

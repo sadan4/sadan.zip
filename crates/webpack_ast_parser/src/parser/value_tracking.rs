@@ -143,6 +143,7 @@ enum Resolving {
 	Export(ModuleId, Vec<ExportMapKey>),
 }
 
+/// Value tracking and constant evaluation
 impl<'ast> WebpackAstParser<'ast> {
 	/// <https://262.ecma-international.org/#sec-tostring>
 	fn to_string<'a>(&self, v: &'a SpannedValue) -> Cow<'a, str> {

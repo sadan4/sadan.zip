@@ -27,6 +27,7 @@ pub struct ClassName {
 	pub value: String,
 }
 
+/// CSS module scraping
 impl<'ast> WebpackAstParser<'ast> {
 	#[expect(clippy::future_not_send)]
 	pub(super) async fn impl_as_css_module(&self) -> PResult<CssModule> {

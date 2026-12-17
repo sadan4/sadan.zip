@@ -25,6 +25,7 @@ fn looks_like_lottie(v: &Value) -> bool {
 	.unwrap_or(false)
 }
 
+/// Lottie scraping
 impl WebpackAstParser<'_> {
 	pub fn as_lottie_module(&self) -> Option<Value> {
 		self.as_json_module()
