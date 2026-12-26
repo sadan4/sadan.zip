@@ -29,6 +29,8 @@ import { Background, Controls, MiniMap, ReactFlow, ReactFlowProvider } from "@xy
 
 import { CssEditor } from "./CssEditor";
 import { ExperimentList } from "./Experiments";
+import { getEditorOptions, useIsMobile } from "./mobile";
+import { MobileActionsMenu } from "./MobileActionsMenu";
 import { ExplorerSidebar } from "./Sidebar";
 import {
     ModuleViewerSettingsStore,
@@ -39,6 +41,7 @@ import {
     useModuleViewerStore,
     ViewMode,
 } from "../-data";
+import * as styles from "../-styles.module.scss";
 import { Route } from "../view.{-$buildHash}.{-$moduleId}";
 
 import "@xyflow/react/dist/style.css";
@@ -54,7 +57,7 @@ import {
     Undo2Icon,
     XIcon,
 } from "lucide-react";
-import { Activity, type PropsWithChildren, Suspense, use, useEffect, useRef, useState } from "react";
+import { Activity, type PropsWithChildren, Suspense, use, useEffect, useMemo, useRef, useState } from "react";
 
 
 function pendingUri(str: string) {
@@ -94,6 +97,12 @@ function ModuleViewer() {
     const { sl, sc, el, ec } = Route.useSearch();
     const [codeEditor, setCodeEditor] = useState<MonacoCodeEditor.Handle | null>(null);
     const editorTheme = useModuleViewerSettingsStore(({ editorTheme }) => editorTheme);
+    const isMobile = useIsMobile();
+
+    const editorOptions = useMemo<Monaco.editor.IStandaloneEditorConstructionOptions>(() => ({
+        ...getEditorOptions(isMobile),
+        readOnly: true,
+    }), [isMobile]);
 
 
     useEffect(() => {
@@ -131,7 +140,7 @@ function ModuleViewer() {
             language={Language.JAVASCRIPT}
             theme={editorTheme}
             uri={data}
-            options={{ readOnly: true }}
+            options={editorOptions}
         />
     );
 }
@@ -141,6 +150,7 @@ interface ModuleGraph2Props {
 }
 
 function ModuleGraph2({ graph: { nodes, edges } }: ModuleGraph2Props) {
+    const isMobile = useIsMobile();
     const navigate = Route.useNavigate();
 
     return (
@@ -171,10 +181,12 @@ function ModuleGraph2({ graph: { nodes, edges } }: ModuleGraph2Props) {
             >
                 <Controls />
                 <Background />
-                <MiniMap
-                    pannable
-                    zoomable
-                />
+                {!isMobile && (
+                    <MiniMap
+                        pannable
+                        zoomable
+                    />
+                )}
             </ReactFlow>
         </div>
     );
@@ -242,7 +254,7 @@ function SettingsModal() {
 
     return (
         <div className="inset-fill flex items-center justify-center">
-            <Box className="h-fit w-[95vw] sm:w-[75vw] md:w-[50vw] lg:w-[35vw]">
+            <Box className="h-fit w-[95vw] overflow-y-auto sm:w-[75vw] md:w-[50vw] lg:w-[35vw]">
                 <div className="flex items-center justify-between">
                     <div />
                     <Text
@@ -353,33 +365,50 @@ function SettingsModal() {
     );
 }
 
-function ExplorerHeader() {
+interface ExplorerHeaderProps {
+    isMobile: boolean;
+    sidebarOpen: boolean;
+}
+
+function ExplorerHeader({ isMobile, sidebarOpen }: ExplorerHeaderProps) {
     const buildHash = useModuleViewerStore(({ buildHash }) => buildHash);
     const settingsModalRef = useRef<ModalContext>(null);
-    const moduleSidebarOpen = useModuleViewerStore(({ moduleSidebarOpen }) => moduleSidebarOpen);
     const activePanel = useModuleViewerStore(({ activePanel }) => activePanel);
 
     return (
         <>
             <div className="pl-2">
                 <IconButton
-                    label={`${moduleSidebarOpen ? "Hide" : "Show"} Module Sidebar`}
+                    label={`${sidebarOpen ? "Hide" : "Show"} Module Sidebar`}
                     colorType="outline"
                     className="border-2 border-fg-700"
                     tooltipPosition={TooltipPosition.RIGHT}
                     color="neutral"
                     onClick={() => {
-                        ModuleViewerStore.getState().updateModuleSidebarOpen(!moduleSidebarOpen);
+                        const { updateModuleSidebarOpen, updateMobileSidebarOpen } = ModuleViewerStore.getState();
+
+                        if (isMobile) {
+                            updateMobileSidebarOpen(!sidebarOpen);
+                        } else {
+                            updateModuleSidebarOpen(!sidebarOpen);
+                        }
                         return null;
                     }}
                 >
-                    {moduleSidebarOpen ? <ChevronFirstIcon /> : <ChevronLastIcon />}
+                    {sidebarOpen ? <ChevronFirstIcon /> : <ChevronLastIcon />}
                 </IconButton>
             </div>
             <div>
                 <ToggleButtonGroup
                     tooltipPosition={TooltipPosition.BOTTOM}
                     className="m-2 rounded-lg border-2 border-fg-700 p-2"
+                    itemClassName={styles.touchTarget}
+                    // on the group, as onSelectItem isn't called for the panel that's already selected
+                    onClick={() => {
+                        if (isMobile) {
+                            ModuleViewerStore.getState().updateMobileSidebarOpen(false);
+                        }
+                    }}
                     selectedItem={activePanel}
                     onSelectItem={(panel) => {
                         ModuleViewerStore.getState().updateActivePanel(panel);
@@ -417,63 +446,75 @@ function ExplorerHeader() {
                 />
             </div>
             <div className="flex gap-2 justify-self-end pr-2">
-                <IconButton
-                    tag="a"
-                    label={`Download${NBSP}Bundle`}
-                    colorType="outline"
-                    tooltipClassName="z-6"
-                    tooltipPosition={TooltipPosition.BOTTOM}
-                    loadingAnimation
-                    onClick={undefined}
-                    href={BUNDLE_ARCHIVE_URL(buildHash)}
-                    download={BUNDLE_ARCHIVE_FILENAME(buildHash)}
-                >
-                    <DownloadIcon />
-                </IconButton>
-                <IconButton
-                    label={`Open${NBSP}Settings`}
-                    colorType="outline"
-                    onClick={() => {
-                        if (settingsModalRef.current) {
-                            settingsModalRef.current.open();
-                            return true;
-                        }
-                        return false;
-                    }}
-                    tooltipClassName="z-6"
-                    tooltipPosition={TooltipPosition.BOTTOM}
-                >
-                    <SettingsIcon />
-                </IconButton>
+                {isMobile
+                    ? (
+                        <MobileActionsMenu
+                            onOpenSettings={() => {
+                                settingsModalRef.current?.open();
+                            }}
+                        />
+                    )
+                    : (
+                        <>
+                            <IconButton
+                                tag="a"
+                                label={`Download${NBSP}Bundle`}
+                                colorType="outline"
+                                tooltipClassName="z-6"
+                                tooltipPosition={TooltipPosition.BOTTOM}
+                                loadingAnimation
+                                onClick={undefined}
+                                href={BUNDLE_ARCHIVE_URL(buildHash)}
+                                download={BUNDLE_ARCHIVE_FILENAME(buildHash)}
+                            >
+                                <DownloadIcon />
+                            </IconButton>
+                            <IconButton
+                                label={`Open${NBSP}Settings`}
+                                colorType="outline"
+                                onClick={() => {
+                                    if (settingsModalRef.current) {
+                                        settingsModalRef.current.open();
+                                        return true;
+                                    }
+                                    return false;
+                                }}
+                                tooltipClassName="z-6"
+                                tooltipPosition={TooltipPosition.BOTTOM}
+                            >
+                                <SettingsIcon />
+                            </IconButton>
+                            <IconButtonInternalLink
+                                tooltipPosition={TooltipPosition.BOTTOM}
+                                label={`Return${NBSP}to${NBSP}Bundle${NBSP}Selector`}
+                                onClick={undefined}
+                                colorType="outline"
+                                // Monaco has a sidebar with z-5, which blocks our tooltip sometimes
+                                tooltipClassName="z-6"
+                                tag="a"
+                                to="/e"
+                            >
+                                <Undo2Icon />
+                            </IconButtonInternalLink>
+                            <IconButton
+                                tooltipPosition={TooltipPosition.BOTTOM}
+                                label={`Source${NBSP}Code.${NBSP}Star${NBSP}Me!`}
+                                onClick={undefined}
+                                color="secondary"
+                                colorType="outline"
+                                href={GITHUB_REPO_URL}
+                                // Monaco has a sidebar with z-5, which blocks our tooltip sometimes
+                                tooltipClassName="z-6"
+                                target="_blank"
+                                tag="a"
+                            >
+                                <Github />
+                            </IconButton>
+                        </>
+                    )}
                 <Modal ref={settingsModalRef}>
                     <SettingsModal />
                 </Modal>
-                <IconButtonInternalLink
-                    tooltipPosition={TooltipPosition.BOTTOM}
-                    label={`Return${NBSP}to${NBSP}Bundle${NBSP}Selector`}
-                    onClick={undefined}
-                    colorType="outline"
-                    // Monaco has a sidebar with z-5, which blocks our tooltip sometimes
-                    tooltipClassName="z-6"
-                    tag="a"
-                    to="/e"
-                >
-                    <Undo2Icon />
-                </IconButtonInternalLink>
-                <IconButton
-                    tooltipPosition={TooltipPosition.BOTTOM}
-                    label={`Source${NBSP}Code.${NBSP}Star${NBSP}Me!`}
-                    onClick={undefined}
-                    color="secondary"
-                    colorType="outline"
-                    href={GITHUB_REPO_URL}
-                    // Monaco has a sidebar with z-5, which blocks our tooltip sometimes
-                    tooltipClassName="z-6"
-                    target="_blank"
-                    tag="a"
-                >
-                    <Github />
-                </IconButton>
             </div>
         </>
     );
@@ -483,6 +524,9 @@ export function Explorer() {
     const { moduleId } = Route.useParams();
     const activePanel = useModuleViewerStore(({ activePanel }) => activePanel);
     const moduleSidebarOpen = useModuleViewerStore(({ moduleSidebarOpen }) => moduleSidebarOpen);
+    const mobileSidebarOpen = useModuleViewerStore(({ mobileSidebarOpen }) => mobileSidebarOpen);
+    const isMobile = useIsMobile();
+    const sidebarOpen = isMobile ? mobileSidebarOpen ?? moduleId == null : moduleSidebarOpen;
 
     useEffect(() => {
         ModuleViewerStore.setState({ selectedModule: moduleId });
@@ -493,15 +537,21 @@ export function Explorer() {
             <Boilerplate solidBg />
             <div className="flex h-full flex-col">
                 <div className="grid grid-cols-[1fr_auto_1fr] items-center">
-                    <ExplorerHeader />
+                    <ExplorerHeader
+                        isMobile={isMobile}
+                        sidebarOpen={sidebarOpen}
+                    />
                 </div>
                 <div
                     className="relative flex min-h-0 grow"
                 >
-                    <Activity mode={visibleIf(moduleSidebarOpen)}>
+                    <Activity mode={visibleIf(sidebarOpen)}>
                         <ExplorerSidebar />
                     </Activity>
-                    <div className="shrink grow">
+                    <div
+                        className="min-w-0 shrink grow"
+                        inert={isMobile && sidebarOpen}
+                    >
                         <Activity mode={visibleIf(activePanel === ViewMode.CODE)}>
                             <div className="size-full bg-bg-100">
                                 <ModuleViewer />

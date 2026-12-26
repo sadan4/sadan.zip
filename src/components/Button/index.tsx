@@ -148,6 +148,7 @@ export function IconButton<T extends "a" | "button" = "button">({
             tooltipClassName={tooltipClassName}
         >
             <Clickable<"button">
+                aria-label={label}
                 className={cn(
                     className,
                     styles.button,

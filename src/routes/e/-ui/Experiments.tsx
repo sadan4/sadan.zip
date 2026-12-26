@@ -95,7 +95,7 @@ interface FilterPillsProps<K extends string> {
 
 function FilterPills<K extends string>({ keys, labels, counts, enabled, color, onToggle }: FilterPillsProps<K>) {
     return (
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
             {keys.map((key) => (
                 <Button
                     key={key}

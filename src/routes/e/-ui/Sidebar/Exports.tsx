@@ -8,6 +8,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useModuleViewerStore } from "../../-data";
 import type { ModuleDeps } from "../../-data/worker/sharedWorker";
 import { Route } from "../../view.{-$buildHash}.{-$moduleId}";
+import { showPickedModuleOnMobile } from "../mobile";
 
 import { type PropsWithChildren, type ReactNode, useState } from "react";
 
@@ -138,6 +139,7 @@ function ExportTreeItem({ node, moduleId }: ExportTreeItemProps) {
                 sc: range.start.column,
             },
         });
+        showPickedModuleOnMobile();
     }
 
     const label = (
@@ -165,7 +167,7 @@ function ExportTreeItem({ node, moduleId }: ExportTreeItemProps) {
                     onClick={() => {
                         goToRange(range);
                     }}
-                    className="ml-4"
+                    className="ml-4 max-md:flex max-md:min-h-9 max-md:items-center"
                 >
                     <Text
                         size="xs"
@@ -215,13 +217,16 @@ function ModuleDepsRow({ moduleId }: { moduleId: TModuleId; }) {
 
     return (
         <Clickable
-            onClick={() => navigate({
-                to: "/e/view/{-$buildHash}/{-$moduleId}",
-                params: {
-                    moduleId,
-                },
-            })}
-            className="ml-4"
+            onClick={() => {
+                navigate({
+                    to: "/e/view/{-$buildHash}/{-$moduleId}",
+                    params: {
+                        moduleId,
+                    },
+                });
+                showPickedModuleOnMobile();
+            }}
+            className="ml-4 max-md:flex max-md:min-h-9 max-md:items-center"
         >
             <Text
                 size="xs"

@@ -16,6 +16,8 @@ export interface ExternalLinkProps extends PropsWithChildren {
       | (HTMLAnchorElement["target"] & Record<never, never>);
 }
 
+export const ClickableInternalLink = createLink(Clickable<"a">);
+
 export function ExternalLink({ target = "_blank", to: href, children }: ExternalLinkProps) {
     return (
         <Clickable

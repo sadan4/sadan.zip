@@ -12,6 +12,7 @@ import { useModuleViewerSettingsStore, useModuleViewerStore } from "../../-data"
 import type { RemoteBuildService } from "../../-data/worker/api";
 import type { BundleSearchResults } from "../../-data/worker/sharedWorker";
 import { Route } from "../../view.{-$buildHash}.{-$moduleId}";
+import { showPickedModuleOnMobile } from "../mobile";
 
 import "@xyflow/react/dist/style.css";
 import { useState } from "react";
@@ -174,8 +175,9 @@ function Item({ results, idx, longPreview, buildService, buildHash }: ItemProps)
                         sc: location.column,
                     },
                 });
+                showPickedModuleOnMobile();
             }}
-            className="mb-1 border-b border-fg-700"
+            className="mb-1 border-b border-fg-700 max-md:py-2"
         >
             <Text
                 size="xs"

@@ -6,6 +6,7 @@ import { type Monaco, monaco } from "@/utils/monaco";
 import { Language } from "@/utils/textmate";
 import { useSuspenseQuery } from "@tanstack/react-query";
 
+import { getEditorOptions, useIsMobile } from "./mobile";
 import { ModuleViewerStore, useModuleViewerStore } from "../-data";
 
 import * as css from "css-tree";
@@ -67,6 +68,7 @@ const VAR_REGEX = /[\s:;/*(){}](?<helper>var)\(\s*['"]?(?<path>[^)'"]*)$/;
 export function CssEditor() {
     const buildService = useModuleViewerStore(({ _buildService }) => _buildService);
     const buildHash = useModuleViewerStore(({ buildHash }) => buildHash);
+    const isMobile = useIsMobile();
     const [handle, setHandle] = useState<null | MonacoCodeEditor.Handle>(null);
 
     const { data: cssModules } = useSuspenseQuery({
@@ -277,6 +279,7 @@ export function CssEditor() {
             language={Language.CSS}
             uri={URI}
             ref={setHandle}
+            options={getEditorOptions(isMobile)}
         />
     );
 }

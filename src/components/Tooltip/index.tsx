@@ -271,8 +271,13 @@ export function Tooltip({
         <div
             {...props}
             className={cn(styles.tooltip, className)}
-            onMouseEnter={show}
-            onMouseLeave={hide}
+            onPointerEnter={({ pointerType }) => {
+                // FIXME: tooltips don't work well on mobile
+                if (pointerType !== "touch") {
+                    show();
+                }
+            }}
+            onPointerLeave={hide}
             ref={ref}
         >
             <LayerPortal>

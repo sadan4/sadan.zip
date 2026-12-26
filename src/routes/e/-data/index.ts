@@ -21,10 +21,12 @@ interface ModuleViewerStore {
     readonly selectedModule: number | null;
     readonly activePanel: ViewMode;
     readonly moduleSidebarOpen: boolean;
+    readonly mobileSidebarOpen: boolean | null;
     init(newBuildHash: TBundleHash): Promise<void>;
     reset(): void;
     updateActivePanel(panel: ViewMode): void;
     updateModuleSidebarOpen(open: boolean): void;
+    updateMobileSidebarOpen(open: boolean): void;
     getModuleModel(moduleId: TModuleId): Thenable<Monaco.editor.ITextModel>;
     // getModuleParser(moduleId: TModuleId): WebpackAstParser;
     // getDepsForModule(moduleId: TModuleId): ModuleDep;
@@ -56,6 +58,7 @@ function getValueDefaults(): Fields<ModuleViewerStore> {
         selectedModule: null,
         activePanel: ViewMode.CODE,
         moduleSidebarOpen: true,
+        mobileSidebarOpen: null,
     };
 }
 
@@ -116,6 +119,9 @@ export const useModuleViewerStore = create<ModuleViewerStore>((set, get) => ({
     },
     updateModuleSidebarOpen(moduleSidebarOpen: boolean) {
         set({ moduleSidebarOpen });
+    },
+    updateMobileSidebarOpen(mobileSidebarOpen: boolean) {
+        set({ mobileSidebarOpen });
     },
     getModuleModel(moduleId) {
         const { buildHash, _moduleModelMap, _pendingModuleModelMap, _buildService } = get();

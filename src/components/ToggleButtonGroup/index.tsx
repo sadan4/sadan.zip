@@ -65,6 +65,8 @@ export function ToggleButtonGroup<T extends string | number>({
                                 position={tooltipPosition}
                             >
                                 <Clickable
+                                    aria-label={label}
+                                    aria-pressed={isSelected}
                                     onClick={() => {
                                         setSelectedItem(id);
                                     }}

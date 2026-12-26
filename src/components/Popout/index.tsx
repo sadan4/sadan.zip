@@ -1,10 +1,9 @@
 import { useControlledState } from "@/hooks/controlledState";
 import { useRect } from "@/hooks/rect";
-import cn from "@/utils/cn";
 import { error } from "@/utils/error";
+import { autoUpdate, flip, offset, type Placement, type ReferenceType, shift, useFloating } from "@floating-ui/react";
 
 import { Position } from "./enums";
-import * as styles from "./styles.module.scss";
 import { Clickable } from "../Clickable";
 
 import { createContext, type PropsWithChildren, use, useEffect, useMemo, useRef, useState } from "react";
@@ -20,16 +19,15 @@ export interface PopoutTriggerProps extends PropsWithChildren {
 
 export interface PopoutContentProps extends PropsWithChildren {
     position?: Position;
+    /**
+     * distance from the trigger and the edges of the screen in px
+     *
+     * not used by {@link Position.CENTER}
+     *
+     * @default 8
+     */
+    offset?: number;
     onDismiss?(): void;
-}
-
-declare module "react" {
-    interface CSSProperties {
-        "--pop-top"?: number;
-        "--pop-left"?: number;
-        "--pop-width"?: number;
-        "--pop-height"?: number;
-    }
 }
 
 interface InternalPopoutContext {
@@ -53,13 +51,15 @@ function usePopoutContextInternal(): InternalPopoutContext {
     return ctx;
 }
 
-const positionMap: Record<Position, string> = {
-    [Position.TOP]: styles.top,
-    [Position.BOTTOM]: styles.bottom,
-    [Position.LEFT]: styles.left,
-    [Position.RIGHT]: styles.right,
-    [Position.CENTER]: styles.center,
+const floatingPositionMap: Record<Position, Placement> = {
+    [Position.TOP]: "top",
+    [Position.BOTTOM]: "bottom",
+    [Position.LEFT]: "left",
+    [Position.RIGHT]: "right",
+    [Position.CENTER]: "bottom",
 };
+
+const centeredPlacement = offset(({ rects: { reference, floating } }) => -(reference.height + floating.height) / 2);
 
 export function PopoutRoot({ children, open: _value, onClose, onOpen }: PopoutRootProps) {
     const [isOpen, setIsOpen] = useControlledState({
@@ -116,7 +116,12 @@ export function PopoutTrigger({ children }: PopoutTriggerProps) {
     );
 }
 
-export function PopoutContent({ children, position = Position.TOP, onDismiss }: PopoutContentProps) {
+export function PopoutContent({
+    children,
+    position = Position.TOP,
+    offset: offsetLen = 8,
+    onDismiss,
+}: PopoutContentProps) {
     const ctx = usePopoutContextInternal();
     const ref = useRef<HTMLDivElement>(null);
 
@@ -128,15 +133,58 @@ export function PopoutContent({ children, position = Position.TOP, onDismiss }: 
         }
     }, [ctx.isOpen]);
 
+    const {
+        refs: {
+            setFloating,
+            setPositionReference,
+        },
+        elements: {
+            floating: contentEl,
+        },
+        floatingStyles,
+        update,
+    } = useFloating<HTMLDivElement>({
+        placement: floatingPositionMap[position],
+        strategy: "fixed",
+        transform: false,
+        middleware: position === Position.CENTER
+            ? [centeredPlacement]
+            : [
+                offset(offsetLen),
+                shift({
+                    padding: offsetLen,
+                }),
+                flip(),
+            ],
+    });
+
+    useEffect(() => {
+        const { rect, isOpen } = ctx;
+
+        if (!isOpen || !rect || !contentEl) {
+            return;
+        }
+
+        const reference: ReferenceType = {
+            getBoundingClientRect() {
+                return rect;
+            },
+        };
+
+        setPositionReference(reference);
+        return autoUpdate(reference, contentEl, update);
+    }, [ctx, contentEl, setPositionReference, update]);
+
     return (
         <div
             ref={ref}
             popover="auto"
-            style={{
-                "--pop-top": ctx.rect?.top,
-                "--pop-left": ctx.rect?.left,
-                "--pop-width": ctx.rect?.width,
-                "--pop-height": ctx.rect?.height,
+            onToggle={({ newState }) => {
+                // things like esc and android back button can close it
+                if (newState === "closed" && ctx.isOpen) {
+                    onDismiss?.();
+                    ctx.close();
+                }
             }}
         >
             <div
@@ -147,7 +195,8 @@ export function PopoutContent({ children, position = Position.TOP, onDismiss }: 
                 }}
             >
                 <div
-                    className={cn(styles.content, positionMap[position])}
+                    ref={setFloating}
+                    style={floatingStyles}
                     onClick={(e) => {
                         e.stopPropagation();
                     }}

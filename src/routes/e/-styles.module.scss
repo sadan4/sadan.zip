@@ -3,3 +3,17 @@
     color: var(--color-accent-500);
     border-color: var(--color-accent-500);
 }
+
+@layer components {
+    .touch-target [role="button"] {
+        @media (width < 48rem) {
+            position: relative;
+
+            &::after {
+                content: "";
+                position: absolute;
+                inset: -.5rem;
+            }
+        }
+    }
+}

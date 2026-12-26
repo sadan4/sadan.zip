@@ -8,6 +8,7 @@ import { Route } from "@/routes/e/view.{-$buildHash}.{-$moduleId}";
 import { useQuery } from "@tanstack/react-query";
 
 import { ModuleViewerStore, useModuleViewerStore } from "../../-data";
+import { showPickedModuleOnMobile } from "../mobile";
 
 import { ArrowBigRight } from "lucide-react";
 import { useCallback, useEffect, useRef } from "react";
@@ -23,7 +24,7 @@ function ModuleListItem({ moduleId, onSelectModule }: ModuleListItemProps) {
     return (
         <Clickable
             tag="li"
-            className="px-2"
+            className="px-2 max-md:flex max-md:min-h-9 max-md:items-center"
             onClick={() => {
                 onSelectModule(moduleId);
             }}
@@ -93,15 +94,16 @@ export function ModuleList() {
                 moduleId,
             },
         });
+        showPickedModuleOnMobile();
     }, [navigate]);
 
     return (
-        <div className="flex shrink-0 flex-col">
-            <div className="flex items-center justify-between">
+        <div className="flex shrink-0 flex-col max-md:w-full">
+            <div className="flex items-center justify-between max-md:*:first:grow">
                 <Input
                     ref={inputRef}
                     placeholder="Enter a Module ID"
-                    className="m-2"
+                    className="m-2 max-md:w-[calc(100%-1rem)]"
                 />
                 <IconButton
                     onClick={async () => {
@@ -115,6 +117,7 @@ export function ModuleList() {
                         const inputModuleId = +v;
 
                         if (selectedModule === inputModuleId) {
+                            showPickedModuleOnMobile();
                             return null;
                         }
 
