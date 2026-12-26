@@ -30,6 +30,8 @@ const DESKTOP_EDITOR_OPTIONS: EditorOptions = {
     glyphMargin: true,
     lineNumbersMinChars: 5,
     lineDecorationsWidth: 10,
+    domReadOnly: false,
+    editContext: true,
 };
 
 const MOBILE_EDITOR_OPTIONS: EditorOptions = {
@@ -38,6 +40,11 @@ const MOBILE_EDITOR_OPTIONS: EditorOptions = {
     glyphMargin: false,
     lineNumbersMinChars: 3,
     lineDecorationsWidth: 4,
+    // readonly doesn't set the dom attribyte, making the keyboard open
+    domReadOnly: true,
+    // chromium uses EDitContext, not textarea, so we need to use this to make it use textarea so domreadonly works
+    // https://developer.mozilla.org/en-US/docs/Web/API/EditContext
+    editContext: false,
 };
 
 export function getEditorOptions(isMobile: boolean): EditorOptions {
